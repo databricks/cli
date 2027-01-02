@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
@@ -748,6 +749,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			return nil, err
 		}
 	}
+
+	// After the filter, so a resource it drops is not checked.
+	b.recordKeptRemote(plan)
 
 	for _, entry := range plan.Plan {
 		if entry.Action == deployplan.Skip {
@@ -2167,6 +2171,12 @@ func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath
 
 	if configValidErr != nil && remoteValidErr == nil {
 		// The field is only present in remote state schema.
+		if !canReadRemoteCache && targetAction == deployplan.Update && targetEntry.KeepsID() && !targetEntry.Settling {
+			canReadRemoteCache, err = b.updateKeepsRemoteField(targetResourceKey, adapter, fieldPath, localConfig)
+			if err != nil {
+				return nil, err
+			}
+		}
 		if canReadRemoteCache {
 			remoteState, ok := b.RemoteStateCache.Load(targetResourceKey)
 			if ok {
@@ -2215,6 +2225,71 @@ func lookupID(entry *deployplan.PlanEntry, stateDB *dstate.DeploymentState, targ
 	return id, nil
 }
 
+// updateKeepsRemoteField reports whether the planned in-place update of targetResourceKey to
+// newState keeps the remote-only field at fieldPath, which the resource decides from its remote
+// state (see Adapter.KeepsRemoteFieldOnUpdate), so a reference to it can resolve at plan time.
+func (b *DeploymentBundle) updateKeepsRemoteField(targetResourceKey string, adapter *dresources.Adapter, fieldPath *structpath.PathNode, newState any) (bool, error) {
+	remoteState, ok := b.RemoteStateCache.Load(targetResourceKey)
+	if !ok || remoteState == nil {
+		return false, nil
+	}
+	managesPermissions := b.Plan.HasEntry(targetResourceKey + ".permissions")
+	keeps, err := adapter.KeepsRemoteFieldOnUpdate(fieldPath, newState, remoteState, managesPermissions)
+	if err != nil || !keeps {
+		return false, err
+	}
+	value, err := structaccess.Get(remoteState, fieldPath)
+	if err != nil {
+		return false, err
+	}
+	fields, _ := b.keptRemote.LoadOrStore(targetResourceKey, &sync.Map{})
+	fields.(*sync.Map).Store(fieldPath.String(), value)
+	return true, nil
+}
+
+// keptValue returns the value of a field that the plan took as kept by the update of
+// targetResourceKey (see updateKeepsRemoteField).
+func (b *DeploymentBundle) keptValue(targetResourceKey, field string) (any, bool) {
+	fields, ok := b.keptRemote.Load(targetResourceKey)
+	if !ok {
+		return nil, false
+	}
+	return fields.(*sync.Map).Load(field)
+}
+
+// recordKeptRemote records, on each entry that deploys, the references it resolved with a value
+// taken as kept by an update (see keptValue), for the apply to check (see PlanEntry.KeptRemote).
+func (b *DeploymentBundle) recordKeptRemote(plan *deployplan.Plan) {
+	b.keptRefs.Range(func(key, refs any) bool {
+		entry := plan.Plan[key.(string)]
+		if entry != nil && entry.Action != deployplan.Skip {
+			entry.KeptRemote = refs.(map[string]any)
+		}
+		return true
+	})
+}
+
+// lookupRecordingKept returns LookupReferencePreDeploy for the references of resourceKey, which
+// also records each one it resolves with a value taken as kept by an update (see keptValue), for
+// PlanEntry.KeptRemote.
+func (b *DeploymentBundle) lookupRecordingKept(resourceKey string) referenceLookup {
+	return func(ctx context.Context, path *structpath.PathNode) (any, error) {
+		value, err := b.LookupReferencePreDeploy(ctx, path)
+		if err != nil {
+			return value, err
+		}
+		targetKey, _, fieldPath, err := referenceTarget(path)
+		if err != nil {
+			return nil, err
+		}
+		if kept, ok := b.keptValue(targetKey, fieldPath.String()); ok {
+			refs, _ := b.keptRefs.LoadOrStore(resourceKey, map[string]any{})
+			refs.(map[string]any)[path.String()] = kept
+		}
+		return value, nil
+	}
+}
+
 // resolveReferences processes all references in entry.NewState.Refs.
 func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey string, entry *deployplan.PlanEntry, errorPrefix string, isPreDeploy bool) bool {
 	sv, ok := b.StateCache.Load(resourceKey)
@@ -2225,7 +2300,7 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 
 	lookup := b.LookupReferencePostDeploy
 	if isPreDeploy {
-		lookup = b.LookupReferencePreDeploy
+		lookup = b.lookupRecordingKept(resourceKey)
 	}
 	resolved, err := resolveStateRefs(ctx, sv, lookup)
 	if err != nil {

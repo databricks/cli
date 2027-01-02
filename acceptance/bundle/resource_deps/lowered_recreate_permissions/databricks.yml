@@ -3,9 +3,14 @@ bundle:
 
 resources:
   jobs:
+    # The bundle sets its permissions, which name the owner it runs as, so its
+    # run_as_user_name stays unknown at plan time while it is updated.
     other:
       name: other-job
       description: first
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
 
   pipelines:
     # storage is immutable and run_as_user_name unknown at plan time while other is updated:

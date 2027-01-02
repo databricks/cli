@@ -1,0 +1,33 @@
+bundle:
+  name: remote-only-ref-stale-plan-skip
+
+resources:
+  jobs:
+    # Unchanged in the saved plan: skipped, so the plan reads its run_as_user_name from the
+    # remote state.
+    other:
+      name: other-job
+      description: first
+
+    my_job:
+      name: my-job
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Workspace/test
+
+    desc_ref:
+      name: desc-ref
+      description: v1 runs as ${resources.jobs.other.run_as_user_name}
+
+  pipelines:
+    storage_ref:
+      name: pipeline-v1
+      storage: /tmp/${resources.jobs.other.run_as_user_name}
+
+  job_runs:
+    run_as_ref:
+      job_id: ${resources.jobs.my_job.id}
+      job_parameters:
+        p: ${resources.jobs.other.run_as_user_name}
+        q: v1

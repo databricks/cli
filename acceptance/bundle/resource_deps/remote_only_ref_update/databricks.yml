@@ -6,6 +6,18 @@ resources:
     other:
       name: other-job
       description: first
+      # The script enables run_as for the deploying user, then sets another principal.
+      #RUN_AS#run_as:
+      #RUN_AS#  user_name: DEPLOYING_USER
+
+    # The bundle sets its permissions, which name the owner it runs as, so its
+    # run_as_user_name stays unknown at plan time while it is updated.
+    managed:
+      name: managed-job
+      description: managed first
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
 
     # creator_user_name is set by the backend and stays the same when other is updated.
     unchanged_ref:
@@ -30,7 +42,7 @@ resources:
     # must lower it like a fresh one.
     run_id_ref:
       name: run-id-ref
-      timeout_seconds: ${resources.job_runs.run_as_ref.run_id}
+      timeout_seconds: ${resources.job_runs.managed_ref.run_id}
 
     my_job:
       name: my-job
@@ -46,19 +58,26 @@ resources:
       job_parameters:
         p: ${resources.jobs.other.creator_user_name}
 
-    # run_as_user_name changes when run_as does, so it is unknown at plan time while other
-    # is updated: the plan shows a recreate that the deploy lowers, without running the job.
+    # run_as_user_name changes only with run_as (or the owner, which other's permissions
+    # don't set), so an update of other that keeps run_as keeps this run.
     run_as_ref:
       job_id: ${resources.jobs.my_job.id}
       job_parameters:
         p: ${resources.jobs.other.run_as_user_name}
 
-    # Watches run_as_ref's id: the deploy lowers run_as_ref, so this run keeps its id too.
+    # managed's run_as_user_name is unknown at plan time while it is updated: the plan
+    # shows a recreate that the deploy lowers, without running the job.
+    managed_ref:
+      job_id: ${resources.jobs.my_job.id}
+      job_parameters:
+        p: ${resources.jobs.managed.run_as_user_name}
+
+    # Watches managed_ref's id: the deploy lowers managed_ref, so this run keeps its id too.
     chained:
       job_id: ${resources.jobs.my_job.id}
       lifecycle:
         triggers:
-          - on_value_change: ${resources.job_runs.run_as_ref.id}
+          - on_value_change: ${resources.job_runs.managed_ref.id}
 
   schemas:
     referent:
@@ -67,11 +86,17 @@ resources:
       comment: first
 
   pipelines:
-    # storage is immutable and run_as_user_name unknown at plan time: the plan shows a
+    # storage is immutable and follows other's run_as_user_name, which the update keeps:
+    # the plan shows only the update the name change needs.
+    storage_kept:
+      name: storage-kept-first
+      storage: /tmp/${resources.jobs.other.run_as_user_name}
+
+    # storage follows managed's run_as_user_name, unknown at plan time: the plan shows a
     # recreate, which the deploy lowers to the update the name change needs.
     recreate_to_update:
       name: pipeline-first
-      storage: /tmp/${resources.jobs.other.run_as_user_name}
+      storage: /tmp/${resources.jobs.managed.run_as_user_name}
 
     # Renamed in place: its creator_user_name is kept.
     in_place:

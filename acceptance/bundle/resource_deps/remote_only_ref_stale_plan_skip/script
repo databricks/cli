@@ -1,0 +1,33 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS" plan.json
+}
+trap cleanup EXIT
+
+actions() {
+    $CLI bundle plan -o json | jq -c '.plan | to_entries | map({(.key): .value.action}) | add'
+}
+
+title "Initial deployment"
+trace $CLI bundle deploy
+other_id=$(read_id.py other)
+rm -f "$OUT_REQUESTS"
+
+title "Saved plan: other is skipped, its run_as_user_name is read from the remote state"
+update_file.py databricks.yml "v1 runs as" "v2 runs as"
+update_file.py databricks.yml "name: pipeline-v1" "name: pipeline-v2"
+update_file.py databricks.yml "q: v1" "q: v2"
+$CLI bundle plan -o json > plan.json
+trace jq -c '.plan | to_entries | map({(.key): .value.action}) | add' plan.json
+
+title "run_as changes outside the bundle, then the saved plan is deployed"
+trace $CLI jobs update --json '{"job_id": '$other_id', "new_settings": {"run_as": {"service_principal_name": "11111111-2222-3333-4444-555555555555"}}}'
+trace $CLI bundle deploy --plan plan.json
+trace print_requests.py --keep //jobs/run-now | jq -c '.body.job_parameters'
+trace print_requests.py --keep --sort //jobs/reset | jq -c '.body.new_settings | select(.name == "desc-ref") | .description'
+rm -f "$OUT_REQUESTS"
+
+title "The next deploy recreates the pipeline and runs the job again"
+trace actions
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py --summary --sort //jobs/run-now //pipelines

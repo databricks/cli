@@ -1,10 +1,13 @@
 package direct
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -177,6 +180,11 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		// We don't keep NewState around for 'skip' nodes
 
 		if action != deployplan.Skip {
+			if err := b.checkKeptRemote(entry); err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				return false
+			}
+
 			if !b.resolveReferences(ctx, resourceKey, entry, errorPrefix, false) {
 				return false
 			}
@@ -476,4 +484,48 @@ func applyError(errorPrefix string, action deployplan.ActionType, resourceKey st
 		done = "created"
 	}
 	return fmt.Errorf("%s %s, but %w", done, resourceKey, err)
+}
+
+// checkKeptRemote returns an error if a reference the plan resolved with a value it took as kept
+// by an update (see PlanEntry.KeptRemote) reads another value now that the update is applied, for
+// instance because the owner or run_as changed outside the bundle after the plan was saved. The
+// entry is then not deployed with the old value; the next plan sees the new one. The resource
+// read back after its update, as every resource with references to it is (see
+// hasReferringDependents). One the plan does not update in this deploy (--select dropped it) is
+// not read again, like the target of any reference the plan read from its remote state. Values
+// are scalars, compared as JSON, since a saved plan holds them decoded from JSON.
+func (b *DeploymentBundle) checkKeptRemote(entry *deployplan.PlanEntry) error {
+	for _, ref := range slices.Sorted(maps.Keys(entry.KeptRemote)) {
+		path, err := structpath.ParsePath(ref)
+		if err != nil {
+			return err
+		}
+		targetKey, _, fieldPath, err := referenceTarget(path)
+		if err != nil {
+			return err
+		}
+		if !b.Plan.HasEntry(targetKey) {
+			continue
+		}
+		remoteState, ok := b.RemoteStateCache.Load(targetKey)
+		if !ok {
+			return fmt.Errorf("internal error: no remote state for %s after its update", targetKey)
+		}
+		value, err := structaccess.Get(remoteState, fieldPath)
+		if err != nil {
+			return err
+		}
+		planned, err := json.Marshal(entry.KeptRemote[ref])
+		if err != nil {
+			return err
+		}
+		actual, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(planned, actual) {
+			return fmt.Errorf("${%s} is %s after the update of %s, but the plan resolved it as %s, which it expected the update to keep. Run the deploy again to plan with the new value", ref, actual, targetKey, planned)
+		}
+	}
+	return nil
 }

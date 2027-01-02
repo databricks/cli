@@ -75,6 +75,19 @@ func validateJobGitSource(gitSource *jobs.GitSource) *Response {
 	return &response
 }
 
+// jobRunAsUserName returns what the Jobs API reports as a job's run_as_user_name: the user or
+// service principal its run_as names, or its owner (IS_OWNER, by default the creator), like
+// pipelineRunAsUserName. JobsGet derives it on each read, so a change of owner through the
+// Permissions API shows (jobs/list returns no run_as_user_name). The value for a group run_as was not measured on a workspace.
+// Call with s.mu held.
+func (s *FakeWorkspace) jobRunAsUserName(job jobs.Job) string {
+	owner := s.objectOwner("jobs", strconv.FormatInt(job.JobId, 10))
+	if job.Settings == nil || job.Settings.RunAs == nil {
+		return owner
+	}
+	return cmp.Or(job.Settings.RunAs.UserName, job.Settings.RunAs.ServicePrincipalName, owner)
+}
+
 // validateJobRunAsAndTrigger mirrors the Jobs API rejecting, on create and reset, a run_as with no
 // identity and a trigger with no trigger type (pause_status alone is not one), e.g. run_as: {} or
 // trigger: {} in the bundle. Update runs it too, which wasn't measured on a workspace.
@@ -492,6 +505,7 @@ func (s *FakeWorkspace) JobsGet(req Request) Response {
 	}
 
 	job = setSourceIfNotSet(job)
+	job.RunAsUserName = s.jobRunAsUserName(job)
 
 	// Paginate tasks to match real API behavior: max 100 tasks per response.
 	// Use page_token (the offset as a string) to fetch subsequent pages.

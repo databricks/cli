@@ -282,7 +282,13 @@ type PlanEntry struct {
 	// dependents, if it settled in a failed state. On a Recreate it acts only if the deploy lowers
 	// the entry. On a Create it marks an old resource the plan found being deleted: the create waits
 	// until it is gone.
-	Settling    bool                     `json:"settling,omitempty"`
+	Settling bool `json:"settling,omitempty"`
+	// KeptRemote maps each reference in NewState that the plan resolved from the remote state of a
+	// resource it updates, because the update keeps the field (see
+	// dresources.Adapter.KeepsRemoteFieldOnUpdate), to the value it resolved it with. Applying the
+	// entry fails, before it sends anything, if that resource reads back with another value after
+	// its update, such as after its owner changed since the plan was saved.
+	KeptRemote  map[string]any           `json:"kept_remote,omitempty"`
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`
 	Changes     Changes                  `json:"changes,omitempty"`
@@ -526,6 +532,14 @@ func (p *Plan) GetActions() []Action {
 	})
 
 	return actions
+}
+
+// HasEntry reports whether the plan has a node for resourceKey, planned or not.
+func (p *Plan) HasEntry(resourceKey string) bool {
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+	_, ok := p.Plan[resourceKey]
+	return ok
 }
 
 func (p *Plan) WriteLockEntry(resourceKey string) (*PlanEntry, error) {
