@@ -213,6 +213,23 @@ func TestWant(t *testing.T) {
 			readSettled:   true,
 			want:          []string{"update"},
 		},
+		{
+			name:          "delete applied, the wait after it failed",
+			fault:         &resourceFault{action: "delete", step: later, kind: before},
+			stateRecorded: true,
+			want:          []string{""},
+		},
+		{
+			name:          "delete failed before it applied, the state dropped the node",
+			fault:         &resourceFault{action: "delete", step: first, kind: before},
+			stateRecorded: true,
+			want:          []string{"delete"},
+		},
+		{
+			name:  "delete",
+			fault: &resourceFault{action: "delete", step: later, kind: after},
+			want:  []string{"delete"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

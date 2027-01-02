@@ -99,6 +99,21 @@ func InterruptedUpdate(v Variant) {
 	runInterruptedSuite(v, configChange{deployFirst: true, v2: StripCanRemoveFields, actions: []string{"update"}})
 }
 
+// InterruptedDelete is the interrupted_delete suite. It is interrupted_create for a delete: the
+// bundle is deployed with the config (v1), and the interrupted deploy removes every resource from
+// it (v2), as delete_idempotent does. The nodes are those the reference deleted, and a step is a
+// request a node sent from its delete on. After the interruption, the plan must still show the
+// node's delete, unless the state no longer has it: the failed request was the wait after the
+// delete, and the plan must leave the node out. Each subtest deploys v1 without a fault first,
+// and the deploy that finishes the interrupted one deploys v2.
+//
+// The check that the plan doesn't skip the target's dependents doesn't apply here: deletes run
+// child-first, so the dependents are already gone. The parents the interrupted delete holds back,
+// such as the endpoint of a vector search index, are not checked.
+func InterruptedDelete(v Variant) {
+	runInterruptedSuite(v, configChange{deployFirst: true, v2: WriteEmptyConfig, actions: []string{"delete"}})
+}
+
 // configChange is the change the interrupted deploy makes: from v1, the config as RenderConfig
 // wrote it, to v2.
 type configChange struct {
@@ -229,14 +244,18 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 		verifyNoDriftJSON(t, planJSON, "detected", capsWait(v))
 	} else {
 		plan := decodeInterruptedPlan(t, planJSON)
-		// For an update v1's deploy wrote the state; a create interrupted before anything was
-		// created leaves none.
+		// For an update or a delete v1's deploy wrote the state; a create interrupted before
+		// anything was created leaves none.
 		stateRecorded := stateWritten(v) && sameNodeState(t, reference, readState(v), got, target)
 		// The engine saves the state of an update before its wait, so the state
 		// doesn't tell a failed wait from a failed read after it; the error does.
 		waitFailed := strings.Contains(stdout+stderr, "waiting after updating")
 		want := fault.want(stateRecorded, waitFailed, settled(target, plan.Plan[target].RemoteState))
-		assert.Containsf(t, want, plan.Plan[target].Action, "after the deploy interrupted by %s, the plan must %s %s:\n%s", fault, strings.Join(want, " or "), target, planJSON)
+		wantText := strings.Join(want, " or ")
+		if wantText == "" {
+			wantText = "leave out"
+		}
+		assert.Containsf(t, want, plan.Plan[target].Action, "after the deploy interrupted by %s, the plan must %s %s:\n%s", fault, wantText, target, planJSON)
 		for _, dependent := range dependents(plan, target) {
 			// A dependent that the change leaves alone is rightly skipped.
 			if referencePlan.Plan[dependent].Action == "skip" {
@@ -343,7 +362,7 @@ func dependents(plan interruptedPlan, target string) []string {
 	return slices.Sorted(maps.Keys(blocked))
 }
 
-// changeStep is a request a node sends during its change (a create, an update), as the
+// changeStep is a request a node sends during its change (a create, an update, a delete), as the
 // reference deploy sent it.
 type changeStep struct {
 	// name is the subtest name, such as jobs-create.
@@ -507,9 +526,10 @@ func settled(target string, remote json.RawMessage) bool {
 // reference's, unless the deploy got further. A create that applied leaves an update; after a
 // failed read, a skip too if the state recorded the create and the remote the plan read had settled
 // (remoteSettled), as a serving endpoint without a config is at once. A failed write may have left
-// work the state can't show. For an update, see InterruptedUpdate. stateRecorded: the state already
-// holds the target as the reference's end does. waitFailed: the deploy failed in the wait after the
-// update. readSettled: the plan's remote_state shows the target settled (settled).
+// work the state can't show. For an update or a delete, see InterruptedUpdate and InterruptedDelete;
+// "" means the plan leaves the target out. stateRecorded: the state already holds the target as the
+// reference's end does (for a delete, it no longer has it). waitFailed: the deploy failed in the
+// wait after the update. readSettled: the plan's remote_state shows the target settled (settled).
 func (f *resourceFault) want(stateRecorded, waitFailed, readSettled bool) []string {
 	settledRead := f.step.read && stateRecorded && readSettled
 	switch {
@@ -522,6 +542,9 @@ func (f *resourceFault) want(stateRecorded, waitFailed, readSettled bool) []stri
 	case f.action == "update" && !f.appliedNothing() && settledRead:
 		// The wait's poll failed: as for a create, the plan read the remote settled since.
 		return []string{"update", "skip"}
+	case f.action == "delete" && !f.appliedNothing() && stateRecorded:
+		// Deliberate in the engine: see DeploymentBundle.Apply in bundle/direct/bundle_apply.go.
+		return []string{""}
 	default:
 		return []string{f.action}
 	}

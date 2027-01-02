@@ -243,10 +243,12 @@ func sameNodeState(t require.TestingT, reference *end, stateFile []byte, got *en
 	var referenceState map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal([]byte(reference.state), &referenceState))
 	gotState, ok := db.State[node]
-	if !ok {
-		return false
+	recorded, referenceOK := referenceState[node]
+	if !ok || !referenceOK {
+		// A deleted node is in neither.
+		return ok == referenceOK
 	}
-	want := decodeNormalized(t, string(referenceState[node]), reference)
+	want := decodeNormalized(t, string(recorded), reference)
 	return marshal(want) == marshal(decodeNormalized(t, string(gotState), got))
 }
 
