@@ -3,7 +3,6 @@ package resourcemutator
 import (
 	"context"
 	"fmt"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -74,20 +73,36 @@ func processPermissions(currentUser string, diags *diag.Diagnostics, declaration
 			return v, err
 		}
 
-		v, duplicates, entryDiags := useMaximumLevel(p, v)
+		v, declared, entryDiags := useMaximumLevel(p, v)
 		*diags = diags.Extend(entryDiags)
-		// A later run, such as the one after Python mutators, sees the entries an earlier run
-		// merged as one, so it only adds principals and keeps what the earlier run recorded.
-		if len(duplicates) > 0 {
-			resourceKey := "resources." + resourceType + "." + p[2].Key()
-			if declarations[resourceKey] == nil {
-				declarations[resourceKey] = duplicates
-			} else {
-				maps.Copy(declarations[resourceKey], duplicates)
-			}
-		}
+		recordDeclarations(declarations, "resources."+resourceType+"."+p[2].Key(), declared)
 		return v, nil
 	}
+}
+
+// recordDeclarations records the principals of a resource that are declared more than once.
+// A later run, such as the one after Python mutators, sees an earlier run's declarations of a
+// principal merged into one entry, so it adds its own to the recorded ones. A principal it no
+// longer sees was removed, and its record goes with it.
+func recordDeclarations(declarations map[string]map[string][]bundle.PermissionDeclaration, resourceKey string, declared map[string][]bundle.PermissionDeclaration) {
+	recorded := declarations[resourceKey]
+	merged := make(map[string][]bundle.PermissionDeclaration)
+	for principal, entries := range declared {
+		all := slices.Clone(recorded[principal])
+		for _, entry := range entries {
+			if !slices.Contains(all, entry) {
+				all = append(all, entry)
+			}
+		}
+		if len(all) > 1 {
+			merged[principal] = all
+		}
+	}
+	if len(merged) == 0 {
+		delete(declarations, resourceKey)
+		return
+	}
+	declarations[resourceKey] = merged
 }
 
 func readUser(v dyn.Value) string {
@@ -210,7 +225,8 @@ func ensureCurrentUserMgmtPermissions(permissions dyn.Value, currentUser, resour
 // useMaximumLevel keeps one entry per principal, with its highest level. It drops entries
 // without a level or a principal and keeps one principal of an entry that names several,
 // warning about each so that what the user wrote doesn't disappear without a trace. It also
-// returns the declarations of each principal the config declares more than once.
+// returns the declarations of each principal it keeps, with a location, keyed by principal; a
+// principal whose entries have no location, such as one a mutator added, has an empty list.
 func useMaximumLevel(path dyn.Path, permissions dyn.Value) (dyn.Value, map[string][]bundle.PermissionDeclaration, diag.Diagnostics) {
 	permissionArray, ok := permissions.AsSequence()
 	if !ok {
@@ -248,6 +264,8 @@ func useMaximumLevel(path dyn.Path, permissions dyn.Value) (dyn.Value, map[strin
 		// Entries without a location were added by mutators, not declared.
 		if location := permission.Location(); location.File != "" {
 			declared[principal] = append(declared[principal], bundle.PermissionDeclaration{Location: location, Level: level})
+		} else if _, ok := declared[principal]; !ok {
+			declared[principal] = nil
 		}
 		_, ok = maxPermission[principal]
 		if !ok {
@@ -277,7 +295,6 @@ func useMaximumLevel(path dyn.Path, permissions dyn.Value) (dyn.Value, map[strin
 		newPermissions = append(newPermissions, permission)
 	}
 
-	maps.DeleteFunc(declared, func(_ string, d []bundle.PermissionDeclaration) bool { return len(d) < 2 })
 	return dyn.V(newPermissions), declared, diags
 }
 
@@ -344,6 +361,15 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 			dyn.Key("permissions"),
 		), processPermissions(currentUser, &diags, b.PermissionDeclarations))
 	})
+
+	// A resource whose permissions a mutator removed since an earlier run is not visited above.
+	for resourceKey := range b.PermissionDeclarations {
+		parts := strings.SplitN(resourceKey, ".", 3)
+		path := dyn.NewPath(dyn.Key(parts[0]), dyn.Key(parts[1]), dyn.Key(parts[2]), dyn.Key("permissions"))
+		if v, err := dyn.GetByPath(b.Config.Value(), path); err != nil || v.Kind() != dyn.KindSequence {
+			delete(b.PermissionDeclarations, resourceKey)
+		}
+	}
 
 	// Report resources in path order, independent of the order they are visited in; the
 	// stable sort keeps a resource's entries in index order.

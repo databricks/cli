@@ -28,8 +28,9 @@ var_user_id=$(read_id.py var_user)
 replaced_id=$(read_id.py replaced)
 without_level_id=$(read_id.py without_level)
 
-title "A level from a variable in the environment override outranks the lowered one"
+title "A level from a variable in the environment override outranks the lowered one; the description is still written"
 $CLI permissions set jobs "$var_level_id" --json "$(acl ',{"permission_level":"CAN_VIEW","user_name":"same@example.test"}')" >> LOG.permissions_set
+$CLI jobs update --json '{"job_id": '"$var_level_id"', "new_settings": {"description": "edited in the UI"}}'
 sync "$var_level_id" var_level
 
 title "A principal from a variable is the same principal as the literal one"

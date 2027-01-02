@@ -13,7 +13,7 @@ Created jobs.without_level.permissions
 Files: 1 uploaded, 0 deleted
 Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
 
-=== A level from a variable in the environment override outranks the lowered one
+=== A level from a variable in the environment override outranks the lowered one; the description is still written
 
 >>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[VAR_LEVEL_ID]" | jq '{status, changes, skippedChanges}'
 Warning: permission without a level is ignored
@@ -26,6 +26,10 @@ Set level
   "status": "partial",
   "changes": {
     "resources.jobs.var_level": {
+      "description": {
+        "operation": "add",
+        "value": "edited in the UI"
+      },
       "permissions[user_name='same@example.test'].level": {
         "operation": "skip",
         "value": "CAN_VIEW",
@@ -36,12 +40,20 @@ Set level
   "skippedChanges": [
     {
       "resourceKey": "resources.jobs.var_level",
-      "reason": "unapplied_changes"
+      "reason": "permissions_duplicate_principal"
     }
   ]
 }
 
 >>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -19,4 +19,5 @@
+           notebook_task:
+             notebook_path: /Shared/notebook
++      description: edited in the UI
+     var_user:
+       name: test-sync-duplicate-var-user
 
 >>> [CLI] bundle plan
 update jobs.var_level.permissions
@@ -54,7 +66,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 7 unchanged
 >>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[VAR_USER_ID]" | jq '{status, changes, skippedChanges}'
 Warning: permission without a level is ignored
   at resources.jobs.without_level.permissions[1]
-  in databricks.yml:40:11
+  in databricks.yml:41:11
 
 Set level
 
@@ -64,14 +76,14 @@ Set level
     "resources.jobs.var_user": {
       "permissions[user_name='same@example.test']": {
         "operation": "skip",
-        "reason": "the principal is declared 2 times in permissions (databricks.yml:24:11, databricks.yml:53:15); keep one declaration"
+        "reason": "the principal is declared 2 times in permissions (databricks.yml:25:11, databricks.yml:54:15); keep one declaration"
       }
     }
   },
   "skippedChanges": [
     {
       "resourceKey": "resources.jobs.var_user",
-      "reason": "unapplied_changes"
+      "reason": "permissions_duplicate_principal"
     }
   ]
 }
@@ -89,7 +101,7 @@ update jobs.var_user.permissions
 >>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[REPLACED_ID]" | jq '{status, changes, skippedChanges}'
 Warning: permission without a level is ignored
   at resources.jobs.without_level.permissions[1]
-  in databricks.yml:40:11
+  in databricks.yml:41:11
 
 Set level
 
@@ -106,7 +118,7 @@ Set level
       },
       "permissions[user_name='same@example.test']": {
         "operation": "skip",
-        "reason": "the principal is declared 2 times in permissions (databricks.yml:30:11, databricks.yml:32:11); keep one declaration"
+        "reason": "the principal is declared 2 times in permissions (databricks.yml:31:11, databricks.yml:33:11); keep one declaration"
       }
     }
   },
@@ -121,7 +133,7 @@ Set level
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -32,4 +32,6 @@
+@@ -33,4 +33,6 @@
          - user_name: same@example.test
            level: CAN_VIEW
 +        - level: CAN_VIEW
@@ -140,7 +152,7 @@ update jobs.replaced.permissions
 >>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[WITHOUT_LEVEL_ID]" | jq '{status, changes, skippedChanges}'
 Warning: permission without a level is ignored
   at resources.jobs.without_level.permissions[1]
-  in databricks.yml:42:11
+  in databricks.yml:43:11
 
 Set level
 
@@ -159,7 +171,7 @@ Set level
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -39,6 +39,4 @@
+@@ -40,6 +40,4 @@
        permissions:
          - user_name: same@example.test
 -          level: CAN_VIEW

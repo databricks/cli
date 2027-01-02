@@ -207,9 +207,11 @@ func duplicateDeclarationsReason(b *bundle.Bundle, resourceKey, fieldPath string
 	newLevel := ""
 	if change.Operation != OperationRemove {
 		if len(nodes) == 3 {
-			if field, ok := nodes[2].StringKey(); ok && field == "level" {
-				newLevel, _ = change.Value.(string)
+			// Only the level decides what the merged entry grants.
+			if field, ok := nodes[2].StringKey(); !ok || field != "level" {
+				return ""
 			}
+			newLevel, _ = change.Value.(string)
 		} else if entry, ok := change.Value.(map[string]any); ok {
 			newLevel, _ = entry["level"].(string)
 		}

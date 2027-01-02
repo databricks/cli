@@ -124,7 +124,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 9 unchanged
   "skippedChanges": [
     {
       "resourceKey": "resources.jobs.same_key",
-      "reason": "unapplied_changes"
+      "reason": "permissions_duplicate_principal"
     }
   ]
 }
@@ -190,7 +190,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 8 unchanged
   "skippedChanges": [
     {
       "resourceKey": "resources.jobs.ambiguous",
-      "reason": "unapplied_changes"
+      "reason": "permissions_duplicate_principal"
     }
   ]
 }
@@ -225,7 +225,7 @@ Plan: 0 to add, 2 to change, 0 to delete, 7 unchanged
   "skippedChanges": [
     {
       "resourceKey": "resources.jobs.outranked",
-      "reason": "unapplied_changes"
+      "reason": "permissions_duplicate_principal"
     }
   ]
 }
@@ -305,7 +305,7 @@ Plan: 0 to add, 3 to change, 0 to delete, 6 unchanged
   "skippedChanges": [
     {
       "resourceKey": "resources.jobs.override_lower",
-      "reason": "unapplied_changes"
+      "reason": "permissions_duplicate_principal"
     }
   ]
 }

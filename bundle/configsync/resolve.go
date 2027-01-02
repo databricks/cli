@@ -282,10 +282,12 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 		})
 
 		// Decided before rename matching, so a principal that replaces a skipped one is added.
+		var duplicatePrincipalPaths []string
 		for _, fieldPath := range fieldPaths {
 			if reason := duplicateDeclarationsReason(b, resourceKey, fieldPath, resourceChanges[fieldPath]); reason != "" {
 				leaveUnapplied(ctx, resourceChanges[fieldPath], resourcePath.String()+"."+fieldPath, reason)
 				skipped++
+				duplicatePrincipalPaths = append(duplicatePrincipalPaths, fieldPath)
 			}
 		}
 
@@ -633,7 +635,17 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 		}
 
 		if leavesRemoteEditUnapplied(resourceChanges, removedPaths) {
-			skippedResources = append(skippedResources, SkippedChange{ResourceKey: resourceKey, Reason: SkipReasonUnappliedChanges})
+			reason := SkipReasonUnappliedChanges
+			// The UI reads a permissions_ reason as the permissions alone left unchanged, so it
+			// is used only when no permission change was written and nothing else was left.
+			others := maps.Clone(resourceChanges)
+			for _, fieldPath := range duplicatePrincipalPaths {
+				delete(others, fieldPath)
+			}
+			if len(duplicatePrincipalPaths) > 0 && !leavesRemoteEditUnapplied(others, removedPaths) && !writesPermissions(resourceChanges) {
+				reason = SkipReasonPermissionsDuplicatePrincipal
+			}
+			skippedResources = append(skippedResources, SkippedChange{ResourceKey: resourceKey, Reason: reason})
 		}
 	}
 
@@ -674,6 +686,16 @@ func isInheritedRunAsPath(resourceKey, fieldPath string) bool {
 		return false
 	}
 	return fieldPath == runAsField || strings.HasPrefix(fieldPath, runAsField+".")
+}
+
+// writesPermissions reports whether a change to the permissions field is written.
+func writesPermissions(changes ResourceChanges) bool {
+	for fieldPath, change := range changes {
+		if change.Operation != OperationSkip && (fieldPath == "permissions" || strings.HasPrefix(fieldPath, "permissions[")) {
+			return true
+		}
+	}
+	return false
 }
 
 // leavesRemoteEditUnapplied reports whether a change left unapplied loses a remote edit that
