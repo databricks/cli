@@ -82,4 +82,12 @@ refreshes a token. Its host metadata lookup runs while the question waits for th
 question has ended, the login waits for the lookup at most until 3 seconds after the question was
 shown, then uploads within the upload timeout. After Ctrl+C it does not wait for the lookup at all,
 so the `UNANSWERED` event of a Ctrl+C uploads only if the lookup has finished by then. A login that
-asked nothing uploads nothing, as before.
+asked nothing uploads nothing, unless its success page suggested Genie Code CLI (see below).
+
+`databricks auth login` logs an `aitools_hint_event` with `hint_kind` `GENIE_CODE_CLI_AUTH_PAGE` each
+time the page the browser shows after a successful login has the Genie Code CLI install card. The page
+shows no card, and logs nothing, with `DATABRICKS_CLI_DISABLE_AGENT_FEATURES`, and only says Genie Code
+CLI is ready, logging nothing either, when `genie` is on PATH. A login that saved a profile uploads the
+event with that profile, within the same 3-second budget, like the events of the question above, and the
+events of the auto-install run after the login upload with it. A login that saved no profile uploads
+nothing.
