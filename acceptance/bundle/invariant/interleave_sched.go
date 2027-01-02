@@ -23,12 +23,18 @@ type segment struct {
 	steps int
 }
 
+// untilFault as a segment's steps lets its command run until the fault planned for it fired.
+const untilFault = -2
+
 func (s schedule) String() string {
 	parts := make([]string, len(s))
 	for i, seg := range s {
 		n := "*"
-		if seg.steps >= 0 {
+		switch {
+		case seg.steps >= 0:
 			n = strconv.Itoa(seg.steps)
+		case seg.steps == untilFault:
+			n = "!"
 		}
 		parts[i] = fmt.Sprintf("%c%s", 'A'+seg.cmd, n)
 	}
@@ -109,7 +115,7 @@ func (s *scheduler) turn() int {
 func (s *scheduler) skipFinished() {
 	for s.cur < len(s.segs) {
 		seg := s.segs[s.cur]
-		if s.done[seg.cmd] || (seg.steps >= 0 && s.used >= seg.steps) {
+		if s.done[seg.cmd] || (seg.steps >= 0 && s.used >= seg.steps) || (seg.steps == untilFault && s.faultFired(seg.cmd)) {
 			s.cur++
 			s.used = 0
 			continue
@@ -151,21 +157,36 @@ func (s *scheduler) waitWithTimeout() {
 	timer.Stop()
 }
 
-// faultFor returns the fault to inject into cmd's next request, or nil: the one planned for the
-// step that request is, if it is a step.
-func (s *scheduler) faultFor(cmd int, step bool) *requestFault {
+// faultFor returns the fault to inject into cmd's request, or nil: the one planned for the
+// occurrence of the request's key that this request is. Faults name a request by its key, not by
+// its step number: the history service's writes go out from a goroutine of their own, so their
+// order among the command's other requests can differ from run to run.
+func (s *scheduler) faultFor(cmd int, step bool, key string) *requestFault {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !step {
 		return nil
 	}
 	for _, f := range s.faults {
-		if !f.fired && f.cmd == cmd && f.step == s.steps[cmd]+1 {
+		if f.fired || f.cmd != cmd || f.key != key {
+			continue
+		}
+		f.seen++
+		if f.seen == f.occurrence {
 			f.fired = true
 			return f
 		}
 	}
 	return nil
+}
+
+func (s *scheduler) faultFired(cmd int) bool {
+	for _, f := range s.faults {
+		if f.cmd == cmd && f.fired {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *scheduler) isDead(cmd int) bool {
@@ -250,7 +271,7 @@ func (g *gateTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	g.s.acquire(g.cmd)
 	step := g.isStep(req)
-	fault := g.s.faultFor(g.cmd, step)
+	fault := g.s.faultFor(g.cmd, step, requestKey(req.Method, req.URL.Path))
 	var resp, served *http.Response
 	var err error
 	if fault == nil {

@@ -57,6 +57,11 @@ func ConcurrentFaults(v Variant) {
 	require.True(t, ok, "PAIR=%s must be <command>-<command>", pairName)
 	cmds := [2]concurrentCommand{lookupCommand(t, first), lookupCommand(t, second)}
 
+	depth := faultDepth()
+	//nolint:forbidigo // a knob of the go test run, not of the CLI under test
+	if depth < 2 && os.Getenv("INVARIANT_FAULT_ALL") == "" && !defaultFaultVariant(v) {
+		t.Skip("not in the default set of variants (defaultFaultVariant); INVARIANT_FAULT_ALL=1 or INVARIANT_FAULT_DEPTH=2 runs it")
+	}
 	v.SetEnv(bundleenv.EngineParallelismVariable, "1")
 	v.SetEnv(direct.ResourceHeaderEnv, "1")
 
@@ -65,8 +70,14 @@ func ConcurrentFaults(v Variant) {
 	for i := range cmds {
 		solo[i] = runInterleaving(v.WithT(t), fmt.Sprintf("solo-%c", 'A'+i), cmds, setup, soloSchedule(i), nil)
 	}
+	//nolint:forbidigo // a knob of the go test run, not of the CLI under test
+	if os.Getenv("INVARIANT_INTERLEAVE_VERBOSE") != "" {
+		for i := range 2 {
+			t.Logf("solo %c steps:\n%s", 'A'+i, formatRecords(soloSteps(solo[i], i)))
+		}
+	}
 	dms := envValue(v, "DMS") == "true"
-	plans := enumerateFaults(solo, dms, faultDepth(), faultKindsFromEnv())
+	plans := enumerateFaults(solo, dms, depth, faultKindsFromEnv())
 	t.Logf("%s: A=%s has %d steps, B=%s has %d steps, %d faulted schedules", pairName, cmds[0].name, solo[0].steps[0], cmds[1].name, solo[1].steps[1], len(plans))
 
 	report := &concurrentReport{pair: pairName}
@@ -78,6 +89,25 @@ func ConcurrentFaults(v Variant) {
 			checkInterleaving(v.WithT(t), cmds, solo, run, report)
 		})
 	}
+}
+
+// defaultFaultVariant reports whether a variant runs by default, which keeps the default run to
+// a few CPU minutes: every pair with the state in files, and with the history service the pairs
+// that found something the others don't (deploy-deploy for the version create, update-destroy
+// for the deployment delete, update-forceupdate for the lease against a forced lock, and
+// update-update with the lock off for the lease alone).
+func defaultFaultVariant(v Variant) bool {
+	if envValue(v, "DMS") != "true" {
+		return true
+	}
+	pair := envValue(v, "PAIR")
+	if envValue(v, "LOCK") == "off" {
+		return pair == "update-update"
+	}
+	if envValue(v, "STATE") == "dms" {
+		return slices.Contains([]string{"deploy-deploy", "update-destroy", "update-forceupdate"}, pair)
+	}
+	return pair == "deploy-deploy"
 }
 
 // Fault kinds. Those with "-after" and kill and stall apply the request first.
@@ -111,17 +141,37 @@ var defaultFaultKinds = []string{faultRejected, faultInternal, faultUnavailable,
 
 var errCommandKilled = errors.New("harness: the process was killed")
 
-// requestFault fails the step-th step of command cmd (1-based) as kind says.
+// requestFault fails the occurrence-th request of command cmd whose requestKey is key
+// (1-based), as kind says.
 type requestFault struct {
-	cmd   int
-	step  int
-	kind  string
-	ws    *testserver.FakeWorkspace
-	fired bool
+	cmd        int
+	key        string
+	occurrence int
+	kind       string
+	ws         *testserver.FakeWorkspace
+	seen       int
+	fired      bool
 }
 
 func (f *requestFault) String() string {
-	return fmt.Sprintf("%c%d=%s", 'A'+f.cmd, f.step, f.kind)
+	return fmt.Sprintf("%c@%s#%d=%s", 'A'+f.cmd, f.key, f.occurrence, f.kind)
+}
+
+var requestKeyIDs = regexp.MustCompile(`/\d+(/|$)`)
+
+var requestKeyNames = strings.NewReplacer("2.0/", "", "2.1/", "", "2.2/", "", "bundle/deployments", "dms", "workspace-files/import-file/", "", "versions/", "", "operations/", "op-", "/", "-")
+
+// requestKey names a request by what it is for, the same in every run: its method and its path
+// without ids, and for the bundle's own files only what follows the bundle's root.
+func requestKey(method, path string) string {
+	if _, rest, ok := strings.Cut(path, "/default/"); ok {
+		path = rest
+	}
+	path = strings.TrimPrefix(path, "/api/")
+	for requestKeyIDs.MatchString(path) {
+		path = requestKeyIDs.ReplaceAllString(path, "$1")
+	}
+	return method + "-" + requestKeyNames.Replace(path)
 }
 
 // inject sends req through next as the fault's kind says. It returns the response the command
@@ -190,8 +240,18 @@ type faultPlan struct {
 	fault *requestFault
 }
 
+// String names the plan by its fault and what the other command does after it: "+B*" runs it
+// between the fault and the rest, "+B3" three of its steps, "+B0" none.
 func (p faultPlan) String() string {
-	return p.sched.String() + "~" + p.fault.String()
+	other := 1 - p.fault.cmd
+	j := "0"
+	if len(p.sched) > 1 && p.sched[0].steps == untilFault {
+		j = "*"
+		if n := p.sched[1].steps; n >= 0 {
+			j = strconv.Itoa(n)
+		}
+	}
+	return fmt.Sprintf("%s+%c%s", p.fault, 'A'+other, j)
 }
 
 // faultDepth is INVARIANT_FAULT_DEPTH: 1 (default) or 2, see enumerateFaults.
@@ -212,24 +272,29 @@ func faultKindsFromEnv() []string {
 	return defaultFaultKinds
 }
 
-// enumerateFaults lists the faulted schedules: for each command X, each of its steps k in its solo
-// run and each kind that applies to that request (faultKindsFor), X takes k steps with the k-th
-// failed, then the other command Y takes j steps, then X finishes and then Y. At depth 1, j is 0
+// enumerateFaults lists the faulted schedules: for each command X, each of its steps in its solo
+// run and each kind that applies to that request (faultKindsFor), X runs until that request,
+// which is failed, then the other command Y takes j steps, then X finishes and then Y. At depth 1, j is 0
 // (the fault on its own, then Y) and all of Y's steps (Y runs between the failure and X's
 // reaction); at depth 2 every j. A killed X takes no more steps, so Y just runs to the end.
 func enumerateFaults(solo [2]*interleavingRun, dms bool, depth int, kinds []string) []faultPlan {
 	var out []faultPlan
 	for x := range 2 {
 		y := 1 - x
-		steps := soloSteps(solo[x], x)
-		for k, rec := range steps {
+		seen := map[string]int{}
+		for _, rec := range soloSteps(solo[x], x) {
+			key := requestKey(rec.method, rec.path)
+			seen[key]++
+			occurrence := seen[key]
 			for _, kind := range faultKindsFor(rec, dms) {
 				if !slices.Contains(kinds, kind) {
 					continue
 				}
-				fault := func() *requestFault { return &requestFault{cmd: x, step: k + 1, kind: kind} }
+				fault := func() *requestFault {
+					return &requestFault{cmd: x, key: key, occurrence: occurrence, kind: kind}
+				}
 				if kind == faultKill {
-					out = append(out, faultPlan{schedule{{x, k + 1}, {y, -1}}, fault()})
+					out = append(out, faultPlan{schedule{{x, untilFault}, {y, -1}}, fault()})
 					continue
 				}
 				js := []int{0, -1}
@@ -241,7 +306,7 @@ func enumerateFaults(solo [2]*interleavingRun, dms bool, depth int, kinds []stri
 					js = append(js, -1)
 				}
 				for _, j := range js {
-					sched := schedule{{x, k + 1}, {y, j}, {x, -1}, {y, -1}}
+					sched := schedule{{x, untilFault}, {y, j}, {x, -1}, {y, -1}}
 					if j == 0 {
 						sched = schedule{{x, -1}, {y, -1}}
 					}

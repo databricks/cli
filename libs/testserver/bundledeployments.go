@@ -229,8 +229,9 @@ func (s *FakeWorkspace) dmsTrashed(deploymentID string, d *DmsDeployment) bool {
 	if !ok {
 		return false
 	}
-	_, exists := s.files[nodePath]
-	return !exists
+	// A deploy after the delete makes a new node at the same path, for a new deployment.
+	node, exists := s.files[nodePath]
+	return !exists || strconv.FormatInt(node.Info.ObjectId, 10) != deploymentID
 }
 
 // dmsWritable returns the deployment a write may change. The service checks that the deployment's
