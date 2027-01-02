@@ -98,6 +98,9 @@ type Variant interface {
 	// WorkspaceSnapshot returns the fake server's state of the variant's workspace as JSON (see
 	// testserver.Server.WorkspaceSnapshot), or nil on cloud.
 	WorkspaceSnapshot() []byte
+	// FakeWorkspace returns the variant's workspace on the fake server, for a suite that changes how
+	// it behaves, or nil on cloud.
+	FakeWorkspace() *testserver.FakeWorkspace
 	// UseNewWorkspace points the commands that follow at a new, empty workspace of the fake
 	// server. On cloud the workspace is shared, so it gives the variant a new unique name instead.
 	UseNewWorkspace()

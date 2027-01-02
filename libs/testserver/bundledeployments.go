@@ -21,6 +21,20 @@ import (
 // be recorded, since the operation set is fixed when the version is created.
 const maxOperationsPerVersion = 800
 
+// maxVersionsPerDeployment mirrors the service's default cap on the versions of one deployment.
+const maxVersionsPerDeployment = 250
+
+// maxStateBytes is the service's limit on one operation's state before compression. Its limit on
+// the compressed state (64 KiB of zstd) is not modeled.
+const maxStateBytes = 1024 * 1024
+
+// The service's page sizes for ListResources and ListOperations: the default when the request
+// names none, and the most it returns.
+const (
+	dmsDefaultPageSize = 20
+	dmsMaxPageSize     = 100
+)
+
 // operationStatusPending is what CreateVersion leaves on a staged operation. Declared here
 // because the SDK enum is generated from the OpenAPI spec, which trails the service proto.
 const operationStatusPending bundledeployments.OperationStatus = "OPERATION_STATUS_PENDING"
@@ -145,6 +159,57 @@ func (s *FakeWorkspace) leaseLive(d *DmsDeployment, versionID string) bool {
 	return d.LeaseRenewed[versionID]+int64(s.dmsLease()) > s.nowNano()
 }
 
+// ExpireDmsLeases makes the lease of every in-progress version lapse now, as if its client paused
+// past the lease duration: the versions read as interrupted, and the next CreateVersion closes
+// them. Leases taken afterwards last as usual.
+func (s *FakeWorkspace) ExpireDmsLeases() {
+	defer s.LockUnlock()()
+	lapsed := s.nowNano() - int64(s.dmsLease()) - 1
+	for _, d := range s.DmsDeployments {
+		for versionID := range d.LeaseRenewed {
+			d.LeaseRenewed[versionID] = min(d.LeaseRenewed[versionID], lapsed)
+		}
+	}
+}
+
+// DmsOpenVersions lists the versions that are in progress with a live lease, which hold their
+// deployment, as "<deployment id>/<version id>", sorted. A trashed deployment holds nothing.
+func (s *FakeWorkspace) DmsOpenVersions() []string {
+	defer s.LockUnlock()()
+	var out []string
+	for id, d := range s.DmsDeployments {
+		if s.dmsTrashed(id, d) {
+			continue
+		}
+		for versionID := range d.Versions {
+			if s.leaseLive(d, versionID) {
+				out = append(out, id+"/"+versionID)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// DmsLiveResourceIDs lists the ids of the resources that the deployments not in Trash record,
+// for the resource keys match accepts.
+func (s *FakeWorkspace) DmsLiveResourceIDs(match func(resourceKey string) bool) []string {
+	defer s.LockUnlock()()
+	var out []string
+	for id, d := range s.DmsDeployments {
+		if s.dmsTrashed(id, d) {
+			continue
+		}
+		for key, r := range d.Resources {
+			if match(key) {
+				out = append(out, r.ResourceId)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // renewLease moves the version's lease to now, never back.
 func (s *FakeWorkspace) renewLease(d *DmsDeployment, versionID string) {
 	if d.LeaseRenewed == nil {
@@ -153,12 +218,27 @@ func (s *FakeWorkspace) renewLease(d *DmsDeployment, versionID string) {
 	d.LeaseRenewed[versionID] = max(d.LeaseRenewed[versionID], s.nowNano())
 }
 
+// dmsTrashed reports whether the deployment's workspace node is in Trash: moved there by
+// DeleteDeployment, or with its folder by a workspace delete, as destroy deletes the bundle's
+// root. The service reads the deployment's status from the node, so both read as DELETED.
+func (s *FakeWorkspace) dmsTrashed(deploymentID string, d *DmsDeployment) bool {
+	if d.Trashed {
+		return true
+	}
+	nodePath, ok := s.DmsDeploymentNodes[deploymentID]
+	if !ok {
+		return false
+	}
+	_, exists := s.files[nodePath]
+	return !exists
+}
+
 // dmsWritable returns the deployment a write may change. The service checks that the deployment's
 // node is active before every write, so a trashed deployment is not found for writes, though its
 // records stay readable.
 func (s *FakeWorkspace) dmsWritable(deploymentID string) (*DmsDeployment, Response, bool) {
 	d, ok := s.DmsDeployments[deploymentID]
-	if !ok || d.Trashed {
+	if !ok || s.dmsTrashed(deploymentID, d) {
 		return nil, dmsNotFound("deployment " + deploymentID), false
 	}
 	return d, Response{}, true
@@ -272,7 +352,7 @@ func (s *FakeWorkspace) GetDeployment(deploymentID string) Response {
 	// The stored status stays IN_PROGRESS while the last version is open; the service reads it as
 	// INTERRUPTED once that version's lease lapsed, and a trashed deployment as DELETED.
 	switch {
-	case d.Trashed:
+	case s.dmsTrashed(deploymentID, d):
 		body["status"] = bundledeployments.DeploymentStatusDeploymentStatusDeleted
 	case d.Deployment.Status == bundledeployments.DeploymentStatusDeploymentStatusInProgress && !s.leaseLive(d, d.Deployment.LastVersionId):
 		body["status"] = deploymentStatusInterrupted
@@ -434,7 +514,7 @@ func (s *FakeWorkspace) DeleteDeployment(deploymentID string) Response {
 	// The service trashes the deployment's workspace node and nothing else: there is no lease
 	// check, and the records stay readable until a purge. A deployment already in Trash is
 	// rejected, so a retried delete whose first attempt was applied gets this error.
-	if ok && d.Trashed {
+	if ok && s.dmsTrashed(deploymentID, d) {
 		return dmsInvalidArgument("deployment " + deploymentID + " is already deleted")
 	}
 	// Trash moves the node out of the folder, so a get-status on its path no longer finds it and
@@ -478,8 +558,9 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 
 	// The handler checks the staged operations before it reaches storage.
 	// A version records its whole operation set up front; there is no API to add one later.
+	// The service reports a hard cap as FAILED_PRECONDITION, a 400 the client doesn't retry.
 	if len(staged.Operations) > maxOperationsPerVersion {
-		return apiError(429, "RESOURCE_EXHAUSTED",
+		return apiError(400, "BAD_REQUEST",
 			fmt.Sprintf("a version may stage at most %d operations, got %d", maxOperationsPerVersion, len(staged.Operations)))
 	}
 	seen := make(map[string]bool, len(staged.Operations))
@@ -522,6 +603,10 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 		}
 	} else if version.PreviousVersionId != "" {
 		return dmsInvalidArgument("previous_version_id is " + version.PreviousVersionId + ", but this deployment has no versions yet. Omit previous_version_id when creating the first version.")
+	}
+
+	if len(d.Versions) >= maxVersionsPerDeployment {
+		return apiError(400, "BAD_REQUEST", fmt.Sprintf("deployment %s has reached the maximum of %d versions; create a new deployment or contact support to increase the limit", deploymentID, maxVersionsPerDeployment))
 	}
 
 	// The deployment lock: an in-progress last version whose lease holds rejects the create. One
@@ -742,6 +827,10 @@ func parseOperationUpdate(body []byte, updateMask string) (dmsOperationUpdate, R
 		default:
 			return dmsOperationUpdate{}, dmsInvalidArgument("status is required and must not be UNSPECIFIED when 'status' is in update_mask"), false
 		}
+	}
+
+	if len(op.State) > maxStateBytes {
+		return dmsOperationUpdate{}, dmsInvalidArgument(fmt.Sprintf("state exceeds the %d byte limit before compression", maxStateBytes)), false
 	}
 
 	// The service counts only a state it was given as recording one, so these ask whether a
@@ -973,7 +1062,38 @@ func (s *FakeWorkspace) BatchUpdateOperations(req Request, deploymentID, version
 	return Response{Body: map[string]any{"operations": bodies}}
 }
 
-func (s *FakeWorkspace) ListResources(deploymentID string) Response {
+// dmsPage returns the page of keys, sorted, that follows the page token: the key the previous
+// page ended at. A key-ordered cursor, as the service's, skips nothing and repeats nothing that
+// stays put between pages, while a write between pages shows on the pages not read yet.
+func dmsPage(keys []string, req Request) (page []string, nextToken string, resp Response, ok bool) {
+	pageSize := dmsDefaultPageSize
+	if raw := req.URL.Query().Get("page_size"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 {
+			return nil, "", dmsInvalidArgument("page_size must be a non-negative integer, got " + raw), false
+		}
+		if n > 0 {
+			pageSize = min(n, dmsMaxPageSize)
+		}
+	}
+	slices.Sort(keys)
+	token := req.URL.Query().Get("page_token")
+	start := 0
+	if token != "" {
+		start, _ = slices.BinarySearch(keys, token)
+		if start < len(keys) && keys[start] == token {
+			start++
+		}
+	}
+	end := min(start+pageSize, len(keys))
+	page = keys[start:end]
+	if end < len(keys) {
+		nextToken = page[len(page)-1]
+	}
+	return page, nextToken, Response{}, true
+}
+
+func (s *FakeWorkspace) ListResources(req Request, deploymentID string) Response {
 	defer s.LockUnlock()()
 
 	d, ok := s.DmsDeployments[deploymentID]
@@ -981,21 +1101,23 @@ func (s *FakeWorkspace) ListResources(deploymentID string) Response {
 		return dmsNotFound("deployment " + deploymentID)
 	}
 
-	// Sort by resource key so the response order is deterministic.
 	keys := make([]string, 0, len(d.Resources))
 	for key := range d.Resources {
 		keys = append(keys, key)
 	}
-	slices.Sort(keys)
+	page, next, resp, ok := dmsPage(keys, req)
+	if !ok {
+		return resp
+	}
 
-	resources := make([]bundledeployments.Resource, 0, len(keys))
-	for _, key := range keys {
+	resources := make([]bundledeployments.Resource, 0, len(page))
+	for _, key := range page {
 		resources = append(resources, d.Resources[key])
 	}
-	return Response{Body: bundledeployments.ListResourcesResponse{Resources: resources}}
+	return Response{Body: bundledeployments.ListResourcesResponse{Resources: resources, NextPageToken: next}}
 }
 
-func (s *FakeWorkspace) ListOperations(deploymentID, versionID string) Response {
+func (s *FakeWorkspace) ListOperations(req Request, deploymentID, versionID string) Response {
 	defer s.LockUnlock()()
 
 	d, ok := s.DmsDeployments[deploymentID]
@@ -1011,23 +1133,27 @@ func (s *FakeWorkspace) ListOperations(deploymentID, versionID string) Response 
 	// Collect operations for this version by filtering the operation name prefix.
 	// Operation names are: deployments/{deployment_id}/versions/{version_id}/operations/{resource_key}
 	versionPrefix := "deployments/" + deploymentID + "/versions/" + versionID + "/operations/"
-	var ops []*bundledeployments.Operation
+	byKey := map[string]*bundledeployments.Operation{}
 	for name, op := range d.Operations {
 		if strings.HasPrefix(name, versionPrefix) {
-			ops = append(ops, op)
+			byKey[op.ResourceKey] = op
 		}
 	}
-
-	// Sort by resource key so the response order is deterministic.
-	slices.SortFunc(ops, func(a, b *bundledeployments.Operation) int {
-		return strings.Compare(a.ResourceKey, b.ResourceKey)
-	})
+	keys := make([]string, 0, len(byKey))
+	for key := range byKey {
+		keys = append(keys, key)
+	}
+	page, next, resp, ok := dmsPage(keys, req)
+	if !ok {
+		return resp
+	}
 
 	response := bundledeployments.ListOperationsResponse{
-		Operations: make([]bundledeployments.Operation, len(ops)),
+		Operations:    make([]bundledeployments.Operation, len(page)),
+		NextPageToken: next,
 	}
-	for i, op := range ops {
-		response.Operations[i] = *op
+	for i, key := range page {
+		response.Operations[i] = *byKey[key]
 	}
 	return Response{Body: response}
 }
