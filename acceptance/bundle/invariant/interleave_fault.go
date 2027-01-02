@@ -370,8 +370,8 @@ func isHistoryWrite(path string) bool {
 
 // killedLocal is what a killed command left on disk: its .databricks and its WAL.
 type killedLocal struct {
-	files map[string][]byte
-	wal   []byte
+	files  map[string][]byte
+	wal    []byte
 	hasWAL bool
 }
 
@@ -593,6 +593,29 @@ var knownFaultBugs = []struct {
 	// crashed_create/test.toml).
 	{"crash-create-not-recorded", regexp.MustCompile(`^duplicate resource|^history census: is in the workspace but recorded by no deployment`), func(_ *interleavingRun, f *requestFault, rec stepRecord) bool {
 		return f.kind == faultKill && rec.method == http.MethodPost && strings.HasSuffix(rec.path, "/create")
+	}},
+	// The same, with the state in the service: the operation buffer records the create from its
+	// own goroutine, so a kill a few requests later can still come before the record.
+	{"crash-create-not-recorded", regexp.MustCompile(`^history census: is in the workspace but recorded by no deployment`), func(run *interleavingRun, f *requestFault, _ stepRecord) bool {
+		return f.kind == faultKill && !run.lockOff
+	}},
+	// With the lock off, the other command goes on while the faulted one is stopped or has lost its
+	// lease (the concurrent suite's no-exclusion-without-lock): it overwrites the state, whose WAL
+	// then no longer matches, or records its jobs into a deployment the faulted command deletes.
+	{"no-exclusion-without-lock", regexp.MustCompile(`WAL lineage \("\[ID\]"\) does not match state lineage|^history census: is in the workspace but recorded by no deployment`), func(run *interleavingRun, _ *requestFault, _ stepRecord) bool {
+		return run.lockOff
+	}},
+	// With the state in the service, the operation that records a created resource is rejected for
+	// good (for example, the state is over the size limit): the command fails with the resource
+	// created and recorded nowhere, and the next deploy creates it again. The id is in memory; a
+	// crash is not needed to lose it.
+	{"dms-rejected-record-orphans-create", regexp.MustCompile(`^duplicate resource|^history census: is in the workspace but recorded by no deployment`), func(_ *interleavingRun, f *requestFault, rec stepRecord) bool {
+		return f.kind == faultRejected && rec.method == http.MethodPatch && strings.Contains(rec.path, "/operations/")
+	}},
+	// A destroy killed after DeleteDeployment leaves its root and lock, and every rerun fails on
+	// the local serial (the concurrent suite's dms-stale-local-serial), so the lock stays.
+	{"dms-stale-local-serial", regexp.MustCompile(`^lock held at the end$`), func(_ *interleavingRun, f *requestFault, rec stepRecord) bool {
+		return f.kind == faultKill && rec.method == http.MethodDelete && requestKind(rec.path) == "dms/deployments/[ID]"
 	}},
 	// The release of the lock deletes it; the connection resets after the delete was applied, the
 	// SDK sends it again on its own, and the 404 fails the command, which did all its work and

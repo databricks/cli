@@ -216,8 +216,10 @@ type interleavingRun struct {
 	killed   [2]bool
 	lockPath string
 	ws       *testserver.FakeWorkspace
-	// forcedLock is set when a command takes the lock with --force-lock.
+	// forcedLock is set when a command takes the lock with --force-lock, and lockOff when the
+	// deploy lock is off.
 	forcedLock bool
+	lockOff    bool
 }
 
 func (r *interleavingRun) forced() bool { return r.forcedLock }
@@ -296,6 +298,7 @@ func runInterleaving(v Variant, name string, cmds [2]concurrentCommand, setup se
 	}
 	run.lockPath = locks.lockPath
 	run.forcedLock = locks.forced[0] || locks.forced[1]
+	run.lockOff = envValue(v, "LOCK") == "off"
 	run.records = s.records()
 	run.steps = s.steps
 	run.stalls = s.stalls

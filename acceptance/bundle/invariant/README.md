@@ -53,6 +53,22 @@ INVARIANT_INTERLEAVE_STRICT=1 fails them.
     INVARIANT_INTERLEAVE_DEPTH=2 go test ./acceptance -run TestInvariant/concurrent -timeout 0
     go test ./acceptance -run 'TestInvariant/concurrent/DMS=/.*/PAIR=deploy-deploy/.*/A3.B\*.A\*$'   # one schedule
 
+`concurrent_faults` (`interleave_fault.go`) runs the same pairs and fails one request of one
+command: rejected (400), 500, 503 or 429 before the server handles it, 500 or a connection reset
+after it is applied, a kill (the command stops there and the other one goes on), a lease that lapses
+(`stall`), or a CreateDeployment that stops between the workspace node and the record (`dms-node`).
+The SDK and the CLI retry as they do for real. A schedule is named after the request, its
+occurrence and the kind: `A@POST-state-deploy.lock#2=500-after+B*` fails A's second lock write and
+then runs B to the end. Besides the checks of `concurrent`, each schedule checks that the lock and
+the history version are not left held, that the faulted command recovers from its checkout (or
+with --force-lock after a kill), and with the state in the service that the history records
+exactly the jobs in the workspace. Known bugs are `knownFaultBugs`. The default run covers a subset
+of the variants; INVARIANT_FAULT_ALL=1 runs all of them, INVARIANT_FAULT_DEPTH=2 also lets B stop at
+every step, and INVARIANT_FAULT_KINDS=kill,500-after picks the kinds.
+
+    go test ./acceptance -run TestInvariant/concurrent_faults
+    INVARIANT_FAULT_ALL=1 go test ./acceptance -run TestInvariant/concurrent_faults -timeout 0
+
 To add a test, add a config to `configs/` and list it in `test.toml`. A config that needs setup
 before its deploy or cleanup after it (a table, an env var) gets a file in `configs/` named after
 it, whose `init` registers its hooks with `invariant.RegisterConfigHooks` (see `configs/feature.go`).

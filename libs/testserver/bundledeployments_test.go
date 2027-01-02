@@ -3,6 +3,7 @@ package testserver
 import (
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -289,10 +290,10 @@ func TestCreateVersionCaps(t *testing.T) {
 
 	// So is the number of versions of a deployment.
 	for i := 1; i <= maxVersionsPerDeployment; i++ {
-		d.Versions[fmt.Sprint(i)] = &bundledeployments.Version{Status: bundledeployments.VersionStatusVersionStatusCompleted}
+		d.Versions[strconv.Itoa(i)] = &bundledeployments.Version{Status: bundledeployments.VersionStatusVersionStatusCompleted}
 	}
-	d.Deployment.LastVersionId = fmt.Sprint(maxVersionsPerDeployment)
-	response = createVersion(workspace, fmt.Sprint(maxVersionsPerDeployment+1), fmt.Sprint(maxVersionsPerDeployment))
+	d.Deployment.LastVersionId = strconv.Itoa(maxVersionsPerDeployment)
+	response = createVersion(workspace, strconv.Itoa(maxVersionsPerDeployment+1), strconv.Itoa(maxVersionsPerDeployment))
 	assert.Equal(t, 400, response.StatusCode)
 	assert.Contains(t, fmt.Sprint(response.Body), "maximum of 250 versions")
 }
