@@ -101,7 +101,7 @@ func WaitForSSHKeyPairFromSecrets(ctx context.Context, client *databricks.Worksp
 		select {
 		case <-ctx.Done():
 			return nil, nil, fmt.Errorf("waiting for the key pair in secrets scope %s: %w", secretScopeName, ctx.Err())
-		case <-time.After(pollInterval):
+		case <-time.After(pollInterval): //nolint:forbidigo // waits for node 0, another process, to write the host key
 		}
 	}
 }

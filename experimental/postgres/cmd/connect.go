@@ -116,7 +116,7 @@ func connectWithRetry(ctx context.Context, cfg *pgx.ConnConfig, rc retryConfig, 
 			select {
 			case <-ctx.Done():
 				return nil, ctx.Err()
-			case <-time.After(delay):
+			case <-time.After(delay): //nolint:forbidigo // waits for a Postgres endpoint to wake up, over the real network
 			}
 			if rc.MaxDelay > 0 {
 				delay = min(delay*2, rc.MaxDelay)

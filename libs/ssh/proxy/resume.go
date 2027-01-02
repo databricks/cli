@@ -259,7 +259,7 @@ func (pc *proxyConnection) redial(ctx context.Context) (*websocket.Conn, int64, 
 		select {
 		case <-ctx.Done():
 			return nil, 0, fmt.Errorf("gave up reattaching: %w", errors.Join(lastErr, ctx.Err()))
-		case <-time.After(proxyResumeRetryBackoff):
+		case <-time.After(proxyResumeRetryBackoff): //nolint:forbidigo // waits for the network to the live tunnel
 		}
 	}
 }
@@ -283,7 +283,7 @@ func (pc *proxyConnection) awaitReattach(ctx context.Context) error {
 		// acceptReattach has already replayed and installed the new connection.
 		log.Info(ctx, "Client reattached to the session")
 		return nil
-	case <-time.After(pc.resume.grace):
+	case <-time.After(pc.resume.grace): //nolint:forbidigo // reattach grace for a live client
 		return fmt.Errorf("the client did not reattach within %v", pc.resume.grace)
 	case <-ctx.Done():
 		return ctx.Err()
@@ -303,7 +303,7 @@ func (pc *proxyConnection) awaitParked(ctx context.Context) error {
 		return nil
 	case <-pc.resume.done:
 		return ErrReattachRejected
-	case <-time.After(proxyResumeHandshakeTimeout):
+	case <-time.After(proxyResumeHandshakeTimeout): //nolint:forbidigo // handshake bound on the receiving loop
 		return fmt.Errorf("the receiving loop did not stop delivering within %v", proxyResumeHandshakeTimeout)
 	case <-ctx.Done():
 		return ctx.Err()

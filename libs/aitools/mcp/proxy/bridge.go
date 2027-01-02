@@ -338,12 +338,12 @@ func (c *conn) shutdown(ctx context.Context) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(shutdownGrace):
+	case <-time.After(shutdownGrace): //nolint:forbidigo // shutdown grace for in-flight writes
 	}
 	c.cancelBase()
 	select {
 	case <-done:
-	case <-time.After(shutdownGrace):
+	case <-time.After(shutdownGrace): //nolint:forbidigo // shutdown grace for a write blocked on stdout
 		// A write blocked on stdout does not see the cancel, so stop waiting for it and end the session.
 	}
 	c.deleteSession(ctx, c.current())

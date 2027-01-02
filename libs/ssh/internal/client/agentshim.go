@@ -649,7 +649,7 @@ func acquireSetupLock(ctx context.Context, home string) (func(), error) {
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-time.After(time.Second):
+		case <-time.After(time.Second): //nolint:forbidigo // waits for a concurrent local setup
 		}
 	}
 }

@@ -104,7 +104,7 @@ func experimentAccessControl(p permission) (ml.ExperimentAccessControlRequest, b
 // directory (and has no default for a service principal). Returns "" if the id
 // doesn't become available in time.
 func resolveSubmittedExperimentID(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run) string {
-	ticker := time.NewTicker(mlflowPermissionPollInterval)
+	ticker := time.NewTicker(mlflowPermissionPollInterval) //nolint:forbidigo // polls on a fixed cadence within the 2s timeout, so a slow read costs no poll
 	defer ticker.Stop()
 	for {
 		if out := aiRuntimeTaskOutput(ctx, w, run); out != nil && out.MlflowExperimentId != "" {

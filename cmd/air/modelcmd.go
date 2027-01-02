@@ -168,7 +168,7 @@ func newWaitDisplay(ctx context.Context, spinner bool, waiting string) waitDispl
 	started := time.Now()
 	quit := make(chan struct{})
 	exited := make(chan struct{})
-	ticker := time.NewTicker(modelProgressInterval)
+	ticker := time.NewTicker(modelProgressInterval) //nolint:forbidigo // spinner refresh is wall-clock UI pacing
 	go func() {
 		defer close(exited)
 		defer ticker.Stop()

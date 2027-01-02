@@ -31,7 +31,7 @@ func newSpinnerCmd() *cobra.Command {
 				if duration > 0 {
 					d = duration / time.Duration(len(spinnerMessages))
 				}
-				time.Sleep(d)
+				time.Sleep(d) //nolint:forbidigo // simulated work time in the self-test TUI
 			}
 
 			sp.Close()

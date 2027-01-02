@@ -217,7 +217,7 @@ func (vb *Bridge) connectToTunnel(appDomain *url.URL) error {
 			data:        []byte(appData),
 			priority:    0, // High priority
 		}:
-		case <-time.After(wsWriteTimeout):
+		case <-time.After(wsWriteTimeout): //nolint:forbidigo // write deadline for the live tunnel channel
 			log.Warnf(vb.ctx, "[vite_bridge] Failed to send pong response")
 		}
 		return nil
@@ -283,7 +283,7 @@ func (vb *Bridge) ConnectToTunnelWithRetry(appDomain *url.URL) error {
 
 		// Wait before retrying, but also listen for stop signal
 		select {
-		case <-time.After(backoff):
+		case <-time.After(backoff): //nolint:forbidigo // reconnect backoff also wakes on stopChan, which retry.Sleep can't watch
 		case <-vb.ctx.Done():
 			return vb.ctx.Err()
 		case <-vb.stopChan:
@@ -322,7 +322,7 @@ func (vb *Bridge) connectToViteHMR() error {
 // Remote servers often have 30-60s idle timeouts.
 // The done channel is used to stop this goroutine on reconnect.
 func (vb *Bridge) tunnelKeepalive(done <-chan struct{}) {
-	ticker := time.NewTicker(wsKeepaliveInterval)
+	ticker := time.NewTicker(wsKeepaliveInterval) //nolint:forbidigo // keepalive for the live tunnel, sized to remote idle timeouts
 	defer ticker.Stop()
 
 	for {
@@ -340,7 +340,7 @@ func (vb *Bridge) tunnelKeepalive(done <-chan struct{}) {
 				priority:    0, // High priority to ensure keepalive
 			}:
 				log.Debugf(vb.ctx, "[vite_bridge] Sent keepalive ping")
-			case <-time.After(wsWriteTimeout):
+			case <-time.After(wsWriteTimeout): //nolint:forbidigo // write deadline for the live tunnel channel
 				log.Warnf(vb.ctx, "[vite_bridge] Failed to send keepalive ping (channel full)")
 			}
 		}
@@ -426,7 +426,7 @@ func (vb *Bridge) handleMessage(msg *BridgeMessage) error {
 			return nil
 		case <-vb.stopChan:
 			return nil
-		case <-time.After(wsWriteTimeout):
+		case <-time.After(wsWriteTimeout): //nolint:forbidigo // write deadline for the live tunnel channel
 			return errors.New("connection request queue full, dropping request")
 		}
 
@@ -504,7 +504,7 @@ func (vb *Bridge) handleConnectionRequest(msg *BridgeMessage) error {
 			approved = strings.ToLower(strings.TrimSpace(input)) == "y"
 		case <-vb.stopChan:
 			return nil
-		case <-time.After(BridgeConnTimeout):
+		case <-time.After(BridgeConnTimeout): //nolint:forbidigo // approval timeout while the user answers in real time
 			// Default to denying after timeout
 			cmdio.LogString(vb.ctx, "⏱️  Timeout waiting for response, denying connection")
 			approved = false
@@ -530,7 +530,7 @@ func (vb *Bridge) handleConnectionRequest(msg *BridgeMessage) error {
 		data:        responseData,
 		priority:    1,
 	}:
-	case <-time.After(wsWriteTimeout):
+	case <-time.After(wsWriteTimeout): //nolint:forbidigo // write deadline for the live tunnel channel
 		return errors.New("timeout sending connection response")
 	}
 
@@ -591,7 +591,7 @@ func (vb *Bridge) handleFetchRequest(msg *BridgeMessage) error {
 		data:        responseData,
 		priority:    1, // Normal priority
 	}:
-	case <-time.After(BridgeFetchTimeout):
+	case <-time.After(BridgeFetchTimeout): //nolint:forbidigo // write deadline for the live tunnel channel
 		return errors.New("timeout sending fetch metadata")
 	}
 
@@ -602,7 +602,7 @@ func (vb *Bridge) handleFetchRequest(msg *BridgeMessage) error {
 			data:        body,
 			priority:    1, // Normal priority
 		}:
-		case <-time.After(BridgeFetchTimeout):
+		case <-time.After(BridgeFetchTimeout): //nolint:forbidigo // write deadline for the live tunnel channel
 			return errors.New("timeout sending fetch body")
 		}
 	}
@@ -649,7 +649,7 @@ func (vb *Bridge) handleFileReadRequest(msg *BridgeMessage) error {
 		data:        responseData,
 		priority:    1,
 	}:
-	case <-time.After(wsWriteTimeout):
+	case <-time.After(wsWriteTimeout): //nolint:forbidigo // write deadline for the live tunnel channel
 		return errors.New("timeout sending file read response")
 	}
 
@@ -706,7 +706,7 @@ func (vb *Bridge) handleDirListRequest(msg *BridgeMessage) error {
 		priority:    1,
 	}:
 		log.Debugf(vb.ctx, "[vite_bridge] Dir list response sent successfully")
-	case <-time.After(wsWriteTimeout):
+	case <-time.After(wsWriteTimeout): //nolint:forbidigo // write deadline for the live tunnel channel
 		return errors.New("timeout sending dir list response")
 	}
 
@@ -731,7 +731,7 @@ func (vb *Bridge) sendDirListError(requestID, errMsg string) error {
 		data:        responseData,
 		priority:    1,
 	}:
-	case <-time.After(wsWriteTimeout):
+	case <-time.After(wsWriteTimeout): //nolint:forbidigo // write deadline for the live tunnel channel
 		return errors.New("timeout sending dir list error response")
 	}
 
@@ -840,7 +840,7 @@ func (vb *Bridge) sendFileReadError(requestID, errorMsg string) error {
 		data:        responseData,
 		priority:    1,
 	}:
-	case <-time.After(wsWriteTimeout):
+	case <-time.After(wsWriteTimeout): //nolint:forbidigo // write deadline for the live tunnel channel
 		return errors.New("timeout sending file read error")
 	}
 
@@ -867,7 +867,7 @@ func (vb *Bridge) handleHMRMessage(msg *BridgeMessage) error {
 		data:        responseData,
 		priority:    0, // HIGH PRIORITY for HMR!
 	}:
-	case <-time.After(wsWriteTimeout):
+	case <-time.After(wsWriteTimeout): //nolint:forbidigo // write deadline for the live tunnel channel
 		return errors.New("timeout sending HMR message")
 	}
 
@@ -888,7 +888,7 @@ func (vb *Bridge) handleViteHMRMessages(ctx context.Context) error {
 		if err != nil {
 			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
 				log.Infof(vb.ctx, "[vite_bridge] Vite HMR connection closed, reconnecting...")
-				time.Sleep(time.Second)
+				time.Sleep(time.Second) //nolint:forbidigo // waits for the local vite server to restart
 				if err := vb.connectToViteHMR(); err != nil {
 					return fmt.Errorf("failed to reconnect to Vite HMR: %w", err)
 				}
@@ -914,7 +914,7 @@ func (vb *Bridge) handleViteHMRMessages(ctx context.Context) error {
 			data:        responseData,
 			priority:    0,
 		}:
-		case <-time.After(wsWriteTimeout):
+		case <-time.After(wsWriteTimeout): //nolint:forbidigo // write deadline for the live tunnel channel
 			log.Errorf(vb.ctx, "[vite_bridge] Timeout sending Vite HMR message")
 		}
 	}
@@ -959,7 +959,7 @@ func (vb *Bridge) Start() error {
 		if err != nil {
 			return fmt.Errorf("failed waiting for tunnel ready: %w", err)
 		}
-	case <-time.After(BridgeTunnelReadyTimeout):
+	case <-time.After(BridgeTunnelReadyTimeout): //nolint:forbidigo // tunnel ready timeout on a live tunnel
 		return errors.New("timeout waiting for tunnel ready")
 	}
 

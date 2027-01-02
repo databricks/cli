@@ -455,7 +455,7 @@ func lockConfig(path string) (func(), error) {
 			if time.Now().After(deadline) {
 				return nil, fmt.Errorf("lock %s: %w", filepath.ToSlash(lock), err)
 			}
-			time.Sleep(lockRetry)
+			time.Sleep(lockRetry) //nolint:forbidigo // 1 ms pause for a local lock held by Claude Code; this path has no ctx
 			continue
 		}
 		if !errors.Is(err, fs.ErrExist) {
@@ -470,7 +470,7 @@ func lockConfig(path string) (func(), error) {
 		if time.Now().After(deadline) {
 			return nil, fmt.Errorf("%s is locked by another process, most likely Claude Code saving its config; try again", filepath.ToSlash(lock))
 		}
-		time.Sleep(lockRetry)
+		time.Sleep(lockRetry) //nolint:forbidigo // 1 ms pause for a local lock held by Claude Code; this path has no ctx
 	}
 }
 
@@ -506,7 +506,7 @@ func openConfig(path string, flag int) (*os.File, error) {
 		if err == nil || !fileInUse(err) || time.Now().After(deadline) {
 			return f, err
 		}
-		time.Sleep(lockRetry)
+		time.Sleep(lockRetry) //nolint:forbidigo // 1 ms pause for a local file in use; this path has no ctx
 	}
 }
 

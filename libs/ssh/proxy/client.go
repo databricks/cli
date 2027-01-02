@@ -127,7 +127,7 @@ func RunClientProxy(ctx context.Context, src io.ReadCloser, dst io.Writer, reque
 			// Keep the websocket carrying traffic while the SSH session is idle. Both proxy loops
 			// are data-driven, so an idle session puts no frames on the connection at all and the
 			// server side reaps the stream it then considers dead (websocket close 4000).
-			ticker := time.NewTicker(keepaliveInterval)
+			ticker := time.NewTicker(keepaliveInterval) //nolint:forbidigo // keepalive frames for an idle live websocket
 			defer ticker.Stop()
 			for {
 				select {
@@ -170,7 +170,7 @@ func RunClientProxy(ctx context.Context, src io.ReadCloser, dst io.Writer, reque
 	case <-wrappedDst.firstByte:
 		// The server is responding; the handshake is underway. Wait for the session to finish.
 		return normalizeProxyError(<-done)
-	case <-time.After(clientHandshakeTimeout):
+	case <-time.After(clientHandshakeTimeout): //nolint:forbidigo // handshake timeout on a live session
 		// cancel() (deferred) unblocks what it can; the process exits and reclaims any goroutine
 		// still stuck on os.Stdin. ssh then fails fast instead of hanging on its ConnectTimeout.
 		if proxy.droppedConnections() > 0 {
@@ -190,7 +190,7 @@ func RunClientProxy(ctx context.Context, src io.ReadCloser, dst io.Writer, reque
 		select {
 		case err := <-done:
 			return normalizeProxyError(err)
-		case <-time.After(proxyExitGrace):
+		case <-time.After(proxyExitGrace): //nolint:forbidigo // exit grace for a proxy loop that may be wedged
 			return nil
 		}
 	}

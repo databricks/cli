@@ -32,7 +32,7 @@ func retryWhile(ctx context.Context, op func() error, retryable func(error) bool
 			return err
 		}
 		log.Debugf(ctx, "Retrying in %s: %v", wait, err)
-		time.Sleep(wait)
+		time.Sleep(wait) //nolint:forbidigo // another local process holds the file
 		wait = min(2*wait, fileLockRetryMaxWait)
 	}
 }

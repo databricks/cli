@@ -507,7 +507,7 @@ func fetchRemoteWithRetry(ctx context.Context) (Manifest, []byte, error) {
 			select {
 			case <-ctx.Done():
 				return nil, nil, ctx.Err()
-			case <-time.After(fetchRetryBackoff):
+			case <-time.After(fetchRetryBackoff): //nolint:forbidigo // retries a fetch from GitHub, which the fake server does not serve
 			}
 		}
 		m, data, err := fetchRemote(ctx)

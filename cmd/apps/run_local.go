@@ -176,7 +176,7 @@ func handleGracefulShutdown(appCmd *exec.Cmd) error {
 		select {
 		case err := <-done:
 			return err
-		case <-time.After(SHUTDOWN_TIMEOUT):
+		case <-time.After(SHUTDOWN_TIMEOUT): //nolint:forbidigo // shutdown grace before the app process is killed
 			if err := appCmd.Process.Kill(); err != nil {
 				return fmt.Errorf("failed to kill process: %w", err)
 			}

@@ -36,7 +36,7 @@ func refresh(ctx context.Context, client *Client, token TokenFunc, userID, noteb
 }
 
 func refreshUntilDone(ctx context.Context, client *Client, token TokenFunc, userID, notebookDir string) {
-	ticker := time.NewTicker(refreshInterval)
+	ticker := time.NewTicker(refreshInterval) //nolint:forbidigo // WSFS refresh cadence follows the wall clock of token rotation
 	defer ticker.Stop()
 	defer client.http.CloseIdleConnections()
 	var pendingProbe chan bool
@@ -55,7 +55,7 @@ func refreshUntilDone(ctx context.Context, client *Client, token TokenFunc, user
 			// Re-register WSFS only after credential rotation or loss of the registered ancestor.
 			// Unchanged WSFS registrations unnecessarily invalidate the daemon's caches.
 			force := true
-			timer := time.NewTimer(pidProbeTimeout)
+			timer := time.NewTimer(pidProbeTimeout) //nolint:forbidigo // pid probe timeout for a local daemon process
 			select {
 			case <-ctx.Done():
 				timer.Stop()

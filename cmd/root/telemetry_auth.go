@@ -144,7 +144,7 @@ func (p *PendingAuth) Wait() bool {
 	if p.Finished() {
 		return true
 	}
-	timer := time.NewTimer(time.Until(p.Deadline))
+	timer := time.NewTimer(time.Until(p.Deadline)) //nolint:forbidigo // background sign-in deadline is a wall-clock time, not a pause
 	defer timer.Stop()
 	select {
 	case <-p.Done:

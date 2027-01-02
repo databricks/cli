@@ -84,7 +84,7 @@ func executeBatch(ctx context.Context, api sql.StatementExecutionInterface, ware
 	sp.Update(fmt.Sprintf("Executing %d queries...", len(sqls)))
 
 	var completed atomic.Int64
-	ticker := time.NewTicker(500 * time.Millisecond)
+	ticker := time.NewTicker(500 * time.Millisecond) //nolint:forbidigo // progress counter refresh is wall-clock UI pacing
 	defer ticker.Stop()
 	go func() {
 		for {

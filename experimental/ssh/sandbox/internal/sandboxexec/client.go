@@ -204,7 +204,7 @@ func (o *Output) reattach() (*ExecuteCommandResponse, error) {
 			return nil, err
 		}
 		execute = !o.received && status.Code(err) == codes.NotFound
-		timer := time.NewTimer(backoff)
+		timer := time.NewTimer(backoff) //nolint:forbidigo // waits for the sandbox daemon to start the command
 		select {
 		case <-retryCtx.Done():
 			timer.Stop()

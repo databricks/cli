@@ -49,7 +49,7 @@ func (it *pagerFakeIterator) Next(ctx context.Context) (pagerRow, error) {
 		select {
 		case <-ctx.Done():
 			return pagerRow{}, ctx.Err()
-		case <-time.After(delay):
+		case <-time.After(delay): //nolint:forbidigo // simulated pager latency is what this self-test TUI exercises
 		}
 	}
 	if it.failAfter >= 0 && it.next == it.failAfter {

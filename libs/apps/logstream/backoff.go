@@ -40,7 +40,7 @@ func (b *backoffStrategy) Wait(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case <-time.After(b.current):
+	case <-time.After(b.current): //nolint:forbidigo // reconnect backoff for the live app log websocket
 		return nil
 	}
 }

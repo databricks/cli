@@ -429,7 +429,7 @@ func (a *PersistentAuth) recoverStoreUpdate(old, candidate *oauth2.Token) *oauth
 	delay := storeUpdateRecoveryInitialDelay
 	for attempt := range storeUpdateRecoveryAttempts {
 		if attempt > 0 {
-			timer := time.NewTimer(delay)
+			timer := time.NewTimer(delay) //nolint:forbidigo // waits for a concurrent local token store update
 			select {
 			case <-a.ctx.Done():
 				timer.Stop()

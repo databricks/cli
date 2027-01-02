@@ -379,7 +379,7 @@ func proxyStream(ctx context.Context, input io.ReadCloser, output io.Writer, res
 		}
 		return conn, err
 	}
-	handover := time.NewTicker(25 * time.Minute)
+	handover := time.NewTicker(25 * time.Minute) //nolint:forbidigo // connection handover interval is the tunnel's wall-clock lifetime
 	defer handover.Stop()
 	return proxy.RunClientProxy(ctx, reader, output, func() <-chan time.Time { return handover.C }, 30*time.Second, resumable, connect)
 }

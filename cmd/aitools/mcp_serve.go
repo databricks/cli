@@ -359,7 +359,7 @@ func checkBindingWithRetry(check func() error) error {
 	if !bindingChanged(err) {
 		return err
 	}
-	time.Sleep(bindingRetryDelay)
+	time.Sleep(bindingRetryDelay) //nolint:forbidigo // waits out a concurrent local rebind
 	return check()
 }
 

@@ -139,7 +139,7 @@ func RetryWhileOffline(ctx context.Context, deadline time.Time, step func(contex
 		select {
 		case <-ctx.Done():
 			return err
-		case <-time.After(wait):
+		case <-time.After(wait): //nolint:forbidigo // waits for the local network to come back, against a wall-clock deadline
 		}
 		backoff = min(2*backoff, offlineRetryMaxBackoff)
 		err = runRetry(ctx, deadline, step)

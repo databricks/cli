@@ -120,7 +120,7 @@ func Serve(ctx context.Context, listener net.Listener, opts ServerOptions, outpu
 		}()
 		go func() {
 			defer close(heartbeatDone)
-			ticker := time.NewTicker(opts.OutputHeartbeat)
+			ticker := time.NewTicker(opts.OutputHeartbeat) //nolint:forbidigo // output heartbeat keeps the stream alive for a live peer
 			defer ticker.Stop()
 			for {
 				select {
@@ -137,7 +137,7 @@ func Serve(ctx context.Context, listener net.Listener, opts ServerOptions, outpu
 		}()
 	}
 	log.Infof(ctx, "Sandbox SSH server ready on port %d", listener.Addr().(*net.TCPAddr).Port)
-	timer := time.NewTimer(opts.ConnectTimeout)
+	timer := time.NewTimer(opts.ConnectTimeout) //nolint:forbidigo // connect timeout waits on a live client in real time
 	defer timer.Stop()
 	firstConnection := started
 	for {

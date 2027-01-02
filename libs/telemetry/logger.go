@@ -269,7 +269,7 @@ func Upload(ctx context.Context, ec protos.ExecutionContext) error {
 				break
 			}
 
-			time.Sleep(waitBetweenRetries)
+			time.Sleep(waitBetweenRetries) //nolint:forbidigo // 200ms; each attempt must carry a later uploadTime
 			continue
 		}
 
@@ -299,7 +299,7 @@ func Upload(ctx context.Context, ec protos.ExecutionContext) error {
 				break
 			}
 
-			time.Sleep(waitBetweenRetries)
+			time.Sleep(waitBetweenRetries) //nolint:forbidigo // 200ms; each attempt must carry a later uploadTime
 			continue
 		}
 	}

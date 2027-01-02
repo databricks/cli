@@ -185,7 +185,7 @@ func Start(ctx context.Context) *Probe {
 // unfinished observations collectGrace at most, so a slow or hanging ssh does not hold up the
 // command; an observation that had not finished by then is left empty, like a failed one.
 func (p *Probe) Collect() Client {
-	timer := time.NewTimer(collectGrace)
+	timer := time.NewTimer(collectGrace) //nolint:forbidigo // collectGrace bounds a hanging local ssh process
 	defer timer.Stop()
 	select {
 	case <-p.done:

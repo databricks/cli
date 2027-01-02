@@ -314,7 +314,7 @@ func executeAndPoll(ctx context.Context, client *sqlexec.Client, statement strin
 	start := time.Now()
 	sp.Update("Executing query...")
 
-	ticker := time.NewTicker(1 * time.Second)
+	ticker := time.NewTicker(1 * time.Second) //nolint:forbidigo // elapsed-time spinner refresh is wall-clock UI pacing
 	defer ticker.Stop()
 	go func() {
 		for {

@@ -211,6 +211,9 @@ linters:
         - pattern: '^yaml\.NewEncoder$'
           pkg: '^go\.yaml\.in/yaml/v4$'
           msg: Use yamlutil.Encode from libs/yamlutil instead; yaml.NewEncoder wraps lines at 80 columns in go-yaml v4 (yaml/go-yaml#525).
+        - pattern: '^time\.(Sleep|After|NewTimer|Tick|NewTicker)$'
+          pkg: '^time$'
+          msg: 'Use retry.Sleep(ctx, d) from libs/retry, which tests can put on the fake clock (DATABRICKS_TEST_FAKE_CLOCK), and bound a poll with retry.WithTimeout or retry.StartDeadline, not context.WithTimeout: on the fake clock Sleep returns at once and only those count its pauses. A wait that must take real time needs //nolint:forbidigo // <why>.'
       analyze-types: true
     recvcheck:
       # recvcheck v0.3 switched its built-in exclusions from Marshal* to
@@ -305,6 +308,12 @@ linters:
         text: "SA1019: github.com/databricks/cli/libs/dyn"
       - text: "Use env\\.Get"
         path: "_test\\.go$"
+        linters:
+          - forbidigo
+      # Tests, the clock itself, the fake server's deliberate delays and test-only helper packages
+      # (imported by no production code) wait on real time.
+      - text: "Use retry\\.Sleep"
+        path: "_test\\.go$|^libs/retry/|^libs/testserver/|^acceptance/|^libs/termemu/|^libs/cmdio/cmdiotest/|^libs/testfile/|^cmd/labs/internal/testcli/"
         linters:
           - forbidigo
 issues:

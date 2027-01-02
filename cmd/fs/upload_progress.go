@@ -214,7 +214,7 @@ func newProgressFunc(ctx context.Context) (files.ProgressFunc, func()) {
 	prepDone := make(chan struct{})
 	go func() {
 		defer close(prepDone)
-		ticker := time.NewTicker(preparingFrame)
+		ticker := time.NewTicker(preparingFrame) //nolint:forbidigo // spinner frame rate is wall-clock UI pacing
 		defer ticker.Stop()
 		for dots := 1; ; dots = dots%3 + 1 {
 			mu.Lock()

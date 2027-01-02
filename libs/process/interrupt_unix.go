@@ -27,7 +27,7 @@ const raiseWait = time.Second
 func Raise(sig os.Signal) {
 	signal.Reset(sig)
 	_ = syscall.Kill(os.Getpid(), sig.(syscall.Signal))
-	time.Sleep(raiseWait)
+	time.Sleep(raiseWait) //nolint:forbidigo // the signal must be handled in real time before Raise returns
 }
 
 // BackgroundInGroup runs args as Background does, with WithProcessGroup, so a
