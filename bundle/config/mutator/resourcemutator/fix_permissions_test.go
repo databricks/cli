@@ -158,6 +158,13 @@ func TestRecordDeclarationsAcrossRuns(t *testing.T) {
 	recordDeclarations(declarations, key, map[string][]bundle.PermissionDeclaration{"user_name:a": nil})
 	assert.Equal(t, map[string][]bundle.PermissionDeclaration{"user_name:a": {first, second, python}}, declarations[key])
 
+	// An entry repeated through a YAML alias has one location, and still counts twice.
+	recordDeclarations(declarations, "resources.jobs.alias", map[string][]bundle.PermissionDeclaration{"user_name:a": {first, first}})
+	assert.Equal(t, map[string][]bundle.PermissionDeclaration{"user_name:a": {first, first}}, declarations["resources.jobs.alias"])
+	recordDeclarations(declarations, "resources.jobs.alias", map[string][]bundle.PermissionDeclaration{"user_name:a": {first}})
+	assert.Equal(t, map[string][]bundle.PermissionDeclaration{"user_name:a": {first, first}}, declarations["resources.jobs.alias"])
+	delete(declarations, "resources.jobs.alias")
+
 	// A principal that a mutator removed has no record.
 	recordDeclarations(declarations, key, map[string][]bundle.PermissionDeclaration{"user_name:b": {first}})
 	assert.NotContains(t, declarations, key)

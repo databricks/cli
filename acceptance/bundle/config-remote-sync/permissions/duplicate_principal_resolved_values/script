@@ -27,6 +27,7 @@ var_level_id=$(read_id.py var_level)
 var_user_id=$(read_id.py var_user)
 replaced_id=$(read_id.py replaced)
 without_level_id=$(read_id.py without_level)
+alias_id=$(read_id.py alias)
 
 title "A level from a variable in the environment override outranks the lowered one; the description is still written"
 $CLI permissions set jobs "$var_level_id" --json "$(acl ',{"permission_level":"CAN_VIEW","user_name":"same@example.test"}')" >> LOG.permissions_set
@@ -40,6 +41,10 @@ sync "$var_user_id" var_user
 title "A principal that replaces a skipped one is still added"
 $CLI permissions set jobs "$replaced_id" --json "$(acl ',{"permission_level":"CAN_VIEW","user_name":"other@example.test"}')" >> LOG.permissions_set
 sync "$replaced_id" replaced
+
+title "An entry repeated through a YAML alias counts as two declarations"
+$CLI permissions set jobs "$alias_id" --json "$(acl '')" >> LOG.permissions_set
+sync "$alias_id" alias
 
 title "An entry without a level does not count as a declaration"
 $CLI permissions set jobs "$without_level_id" --json "$(acl '')" >> LOG.permissions_set

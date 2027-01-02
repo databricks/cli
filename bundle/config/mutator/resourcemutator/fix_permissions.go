@@ -88,11 +88,19 @@ func recordDeclarations(declarations map[string]map[string][]bundle.PermissionDe
 	recorded := declarations[resourceKey]
 	merged := make(map[string][]bundle.PermissionDeclaration)
 	for principal, entries := range declared {
+		// An entry the record already has is an earlier run's declaration seen again, once per
+		// recorded copy; an entry repeated through a YAML alias has the same location each time.
 		all := slices.Clone(recorded[principal])
+		seen := make(map[bundle.PermissionDeclaration]int)
+		for _, entry := range recorded[principal] {
+			seen[entry]++
+		}
 		for _, entry := range entries {
-			if !slices.Contains(all, entry) {
-				all = append(all, entry)
+			if seen[entry] > 0 {
+				seen[entry]--
+				continue
 			}
+			all = append(all, entry)
 		}
 		if len(all) > 1 {
 			merged[principal] = all

@@ -32,6 +32,14 @@ resources:
         - user_name: same@example.test
           level: CAN_VIEW
       tasks: *tasks
+    alias:
+      name: test-sync-duplicate-alias
+      permissions:
+        - &viewer
+          user_name: same@example.test
+          level: CAN_VIEW
+        - *viewer
+      tasks: *tasks
     without_level:
       name: test-sync-duplicate-without-level
       permissions:
