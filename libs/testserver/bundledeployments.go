@@ -25,6 +25,19 @@ const maxOperationsPerVersion = 800
 // because the SDK enum is generated from the OpenAPI spec, which trails the service proto.
 const operationStatusPending bundledeployments.OperationStatus = "OPERATION_STATUS_PENDING"
 
+// dmsLeaseDuration is how long an in-progress version holds the deployment after it was created,
+// its last heartbeat or its last operation write. While it holds, CreateVersion is rejected; once it
+// lapses the version reads as interrupted and the next CreateVersion closes it as LEASE_EXPIRED.
+// FakeWorkspace.DmsLeaseDuration overrides it.
+const dmsLeaseDuration = 2 * time.Minute
+
+// Statuses the service reads an in-progress version and its deployment as once the lease lapsed.
+// Declared here because the SDK enums trail the service proto.
+const (
+	versionStatusInterrupted    bundledeployments.VersionStatus    = "VERSION_STATUS_INTERRUPTED"
+	deploymentStatusInterrupted bundledeployments.DeploymentStatus = "DEPLOYMENT_STATUS_INTERRUPTED"
+)
+
 // State is kept in FakeWorkspace.DmsDeployments, keyed by deployment ID.
 
 // dmsDeploymentNodeName is the workspace node name the service uses for deployments.
@@ -86,6 +99,71 @@ var dmsResourceTypes = []string{
 	"volumes",
 }
 
+// DmsCrashPoint names a point in a DMS handler where the real service can stop with part of the
+// request's writes applied, or all of them with the response lost. The service runs each RPC as one
+// storage transaction, except CreateDeployment, which writes the workspace node and then the
+// record with no transaction around both. So the points are the commit of each RPC's transaction,
+// and for CreateDeployment also the point between the node and the record.
+type DmsCrashPoint string
+
+const (
+	// DmsCrashCreateDeploymentNode: the deployment's workspace node exists, its record does not.
+	// A retried create finds the node and finishes the create in place.
+	DmsCrashCreateDeploymentNode DmsCrashPoint = "CreateDeployment/node"
+	// The points after each RPC's transaction committed: the client sees a 500 for a change the
+	// service made.
+	DmsCrashCreateDeploymentCommit DmsCrashPoint = "CreateDeployment/commit"
+	DmsCrashUpdateDeploymentCommit DmsCrashPoint = "UpdateDeployment/commit"
+	DmsCrashDeleteDeploymentCommit DmsCrashPoint = "DeleteDeployment/commit"
+	DmsCrashCreateVersionCommit    DmsCrashPoint = "CreateVersion/commit"
+	DmsCrashCompleteVersionCommit  DmsCrashPoint = "CompleteVersion/commit"
+	DmsCrashHeartbeatCommit        DmsCrashPoint = "Heartbeat/commit"
+	DmsCrashUpdateOperationsCommit DmsCrashPoint = "UpdateOperations/commit"
+)
+
+// dmsCrashed reports whether the test makes the service die at point, with the 500 it answers.
+func (s *FakeWorkspace) dmsCrashed(point DmsCrashPoint) (Response, bool) {
+	if s.DmsCrash == nil || !s.DmsCrash(point) {
+		return Response{}, false
+	}
+	return apiError(500, "INTERNAL_ERROR", "injected service crash at "+string(point)), true
+}
+
+func (s *FakeWorkspace) dmsLease() time.Duration {
+	if s.DmsLeaseDuration > 0 {
+		return s.DmsLeaseDuration
+	}
+	return dmsLeaseDuration
+}
+
+// leaseLive reports whether version is in progress and its lease has not lapsed.
+func (s *FakeWorkspace) leaseLive(d *DmsDeployment, versionID string) bool {
+	v, ok := d.Versions[versionID]
+	if !ok || v.Status != bundledeployments.VersionStatusVersionStatusInProgress {
+		return false
+	}
+	return d.LeaseRenewed[versionID]+int64(s.dmsLease()) > s.nowNano()
+}
+
+// renewLease moves the version's lease to now, never back.
+func (s *FakeWorkspace) renewLease(d *DmsDeployment, versionID string) {
+	if d.LeaseRenewed == nil {
+		d.LeaseRenewed = map[string]int64{}
+	}
+	d.LeaseRenewed[versionID] = max(d.LeaseRenewed[versionID], s.nowNano())
+}
+
+// dmsWritable returns the deployment a write may change. The service checks that the deployment's
+// node is active before every write, so a trashed deployment is not found for writes, though its
+// records stay readable.
+func (s *FakeWorkspace) dmsWritable(deploymentID string) (*DmsDeployment, Response, bool) {
+	d, ok := s.DmsDeployments[deploymentID]
+	if !ok || d.Trashed {
+		return nil, dmsNotFound("deployment " + deploymentID), false
+	}
+	return d, Response{}, true
+}
+
 // DmsDeployment holds a deployment record together with the versions and
 // resources recorded under it, so the read APIs (ListVersions/ListResources)
 // can serve back what deploys wrote.
@@ -103,6 +181,12 @@ type DmsDeployment struct {
 	// The read path treats a non-empty value as "DMS owns the state";
 	// the SDK Deployment struct does not yet carry this field.
 	LastSuccessfulVersionID string
+	// LeaseRenewed is when each in-progress version last renewed its lease (UnixNano): its
+	// creation, heartbeat or operation write. Not returned by the API.
+	LeaseRenewed map[string]int64
+	// Trashed is set by DeleteDeployment, which trashes the deployment's node and keeps its
+	// records: they stay readable, and every write is rejected as not found.
+	Trashed bool
 }
 
 func (s *FakeWorkspace) CreateDeployment(req Request) Response {
@@ -143,6 +227,10 @@ func (s *FakeWorkspace) CreateDeployment(req Request) Response {
 				ObjectId:   objectID,
 			},
 		}
+		if resp, crashed := s.dmsCrashed(DmsCrashCreateDeploymentNode); crashed {
+			s.DmsDeploymentNodes[strconv.FormatInt(objectID, 10)] = nodePath
+			return resp
+		}
 	}
 
 	// The record carries no version yet; last_version_id stays empty until
@@ -157,10 +245,14 @@ func (s *FakeWorkspace) CreateDeployment(req Request) Response {
 	dep.Name = "deployments/" + deploymentID
 	dep.Status = bundledeployments.DeploymentStatusDeploymentStatusActive
 	s.DmsDeployments[deploymentID] = &DmsDeployment{
-		Deployment: dep,
-		Versions:   map[string]*bundledeployments.Version{},
-		Resources:  map[string]bundledeployments.Resource{},
-		Operations: map[string]*bundledeployments.Operation{},
+		Deployment:   dep,
+		Versions:     map[string]*bundledeployments.Version{},
+		Resources:    map[string]bundledeployments.Resource{},
+		Operations:   map[string]*bundledeployments.Operation{},
+		LeaseRenewed: map[string]int64{},
+	}
+	if resp, crashed := s.dmsCrashed(DmsCrashCreateDeploymentCommit); crashed {
+		return resp
 	}
 	return Response{Body: dep}
 }
@@ -176,6 +268,14 @@ func (s *FakeWorkspace) GetDeployment(deploymentID string) Response {
 	body, err := deploymentBody(d)
 	if err != nil {
 		return Response{StatusCode: 500, Body: map[string]string{"message": err.Error()}}
+	}
+	// The stored status stays IN_PROGRESS while the last version is open; the service reads it as
+	// INTERRUPTED once that version's lease lapsed, and a trashed deployment as DELETED.
+	switch {
+	case d.Trashed:
+		body["status"] = bundledeployments.DeploymentStatusDeploymentStatusDeleted
+	case d.Deployment.Status == bundledeployments.DeploymentStatusDeploymentStatusInProgress && !s.leaseLive(d, d.Deployment.LastVersionId):
+		body["status"] = deploymentStatusInterrupted
 	}
 	return Response{Body: body}
 }
@@ -294,9 +394,9 @@ func (s *FakeWorkspace) UpdateDeployment(req Request, deploymentID string) Respo
 
 	defer s.LockUnlock()()
 
-	d, ok := s.DmsDeployments[deploymentID]
+	d, resp, ok := s.dmsWritable(deploymentID)
 	if !ok {
-		return dmsNotFound("deployment " + deploymentID)
+		return resp
 	}
 
 	// Only the masked paths are written; every other field of the body is ignored.
@@ -312,6 +412,9 @@ func (s *FakeWorkspace) UpdateDeployment(req Request, deploymentID string) Respo
 	if update["workspace_info"] {
 		d.Deployment.WorkspaceInfo = dep.WorkspaceInfo
 	}
+	if resp, crashed := s.dmsCrashed(DmsCrashUpdateDeploymentCommit); crashed {
+		return resp
+	}
 
 	body, err := deploymentBody(d)
 	if err != nil {
@@ -323,13 +426,31 @@ func (s *FakeWorkspace) UpdateDeployment(req Request, deploymentID string) Respo
 func (s *FakeWorkspace) DeleteDeployment(deploymentID string) Response {
 	defer s.LockUnlock()()
 
-	// The service trashes the deployment's workspace node, so a later get-status
-	// on the node path reports the deployment as absent.
-	if nodePath, ok := s.DmsDeploymentNodes[deploymentID]; ok {
+	d, ok := s.DmsDeployments[deploymentID]
+	nodePath, hasNode := s.DmsDeploymentNodes[deploymentID]
+	if !ok && !hasNode {
+		return dmsNotFound("deployment " + deploymentID)
+	}
+	// The service trashes the deployment's workspace node and nothing else: there is no lease
+	// check, and the records stay readable until a purge. A deployment already in Trash is
+	// rejected, so a retried delete whose first attempt was applied gets this error.
+	if ok && d.Trashed {
+		return dmsInvalidArgument("deployment " + deploymentID + " is already deleted")
+	}
+	// Trash moves the node out of the folder, so a get-status on its path no longer finds it and
+	// a new CreateDeployment there makes a new node.
+	if hasNode {
 		delete(s.files, nodePath)
 	}
-	delete(s.DmsDeploymentNodes, deploymentID)
-	delete(s.DmsDeployments, deploymentID)
+	if ok {
+		d.Trashed = true
+	} else {
+		// A node whose create died before the record has nothing to keep.
+		delete(s.DmsDeploymentNodes, deploymentID)
+	}
+	if resp, crashed := s.dmsCrashed(DmsCrashDeleteDeploymentCommit); crashed {
+		return resp
+	}
 	return Response{Body: map[string]any{}}
 }
 
@@ -355,33 +476,7 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 		return Response{StatusCode: 400, Body: map[string]string{"message": err.Error()}}
 	}
 
-	defer s.LockUnlock()()
-
-	d, ok := s.DmsDeployments[deploymentID]
-	if !ok {
-		return dmsNotFound("deployment " + deploymentID)
-	}
-
-	// version_id must be numerically greater than the most recent version,
-	// and previous_version_id must name that version to detect concurrent deploys.
-	next, err := strconv.ParseInt(versionID, 10, 64)
-	if err != nil || next < 1 {
-		return dmsInvalidArgument("version_id must be a positive integer, got " + versionID)
-	}
-	var last int64
-	if d.Deployment.LastVersionId != "" {
-		last, _ = strconv.ParseInt(d.Deployment.LastVersionId, 10, 64)
-	}
-	if next <= last {
-		return dmsInvalidArgument("version_id " + versionID + " must be greater than the most recent version " + d.Deployment.LastVersionId)
-	}
-	if version.PreviousVersionId != d.Deployment.LastVersionId {
-		return dmsAborted("previous_version_id is outdated; the deployment's most recent version is " + d.Deployment.LastVersionId)
-	}
-
-	// Note: deployment lock not modeled. Tests kill the CLI mid-apply, leaving
-	// the version in-progress forever, whereas the real service lets the lease expire.
-
+	// The handler checks the staged operations before it reaches storage.
 	// A version records its whole operation set up front; there is no API to add one later.
 	if len(staged.Operations) > maxOperationsPerVersion {
 		return apiError(429, "RESOURCE_EXHAUSTED",
@@ -402,6 +497,45 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 		}
 		seen[staged.ResourceKey] = true
 	}
+	next, err := strconv.ParseInt(versionID, 10, 64)
+	if err != nil || next < 1 {
+		return dmsInvalidArgument("version_id must be a positive integer, got " + versionID)
+	}
+
+	defer s.LockUnlock()()
+
+	d, resp, ok := s.dmsWritable(deploymentID)
+	if !ok {
+		return resp
+	}
+
+	// The rest is one transaction in the service, in this order. previous_version_id must name the
+	// deployment's most recent version, which is how a concurrent deploy that created one since this
+	// client read the deployment is detected; version_id must be greater than it.
+	if d.Deployment.LastVersionId != "" {
+		last, _ := strconv.ParseInt(d.Deployment.LastVersionId, 10, 64)
+		if version.PreviousVersionId != d.Deployment.LastVersionId {
+			return dmsInvalidArgument(fmt.Sprintf("previous_version_id is outdated; the deployment's most recent version is %d. Retry with previous_version_id %d.", last, last))
+		}
+		if next <= last {
+			return dmsInvalidArgument(fmt.Sprintf("version_id must be greater than the deployment's most recent version %d, got: %d", last, next))
+		}
+	} else if version.PreviousVersionId != "" {
+		return dmsInvalidArgument("previous_version_id is " + version.PreviousVersionId + ", but this deployment has no versions yet. Omit previous_version_id when creating the first version.")
+	}
+
+	// The deployment lock: an in-progress last version whose lease holds rejects the create. One
+	// whose lease lapsed is closed as LEASE_EXPIRED in the same transaction.
+	if last, ok := d.Versions[d.Deployment.LastVersionId]; ok && last.Status == bundledeployments.VersionStatusVersionStatusInProgress {
+		if s.leaseLive(d, d.Deployment.LastVersionId) {
+			expires := time.Unix(0, d.LeaseRenewed[d.Deployment.LastVersionId]+int64(s.dmsLease())).UTC()
+			return dmsInvalidArgument(fmt.Sprintf("deployment %s is locked by version %s (lock expires at %s)", deploymentID, d.Deployment.LastVersionId, expires.Format(time.RFC3339Nano)))
+		}
+		last.Status = bundledeployments.VersionStatusVersionStatusCompleted
+		last.CompletionReason = bundledeployments.VersionCompleteVersionCompleteLeaseExpired
+		last.CompleteTime = sdktime.New(time.Unix(0, s.nowNano()).UTC())
+		delete(d.LeaseRenewed, d.Deployment.LastVersionId)
+	}
 
 	d.Deployment.LastVersionId = versionID
 	version.Name = "deployments/" + deploymentID + "/versions/" + versionID
@@ -409,6 +543,9 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 	version.Status = bundledeployments.VersionStatusVersionStatusInProgress
 	version.CreateTime = sdktime.New(time.Unix(0, s.nowNano()).UTC())
 	d.Versions[versionID] = &version
+	d.Deployment.Status = bundledeployments.DeploymentStatusDeploymentStatusInProgress
+	// Creation is the version's first write, so its lease starts now.
+	s.renewLease(d, versionID)
 
 	// The deployment's git provenance is derived from the version that carried it; the rest of
 	// its metadata is written through CreateDeployment and UpdateDeployment.
@@ -427,6 +564,9 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 		}
 	}
 
+	if resp, crashed := s.dmsCrashed(DmsCrashCreateVersionCommit); crashed {
+		return resp
+	}
 	return Response{Body: version}
 }
 
@@ -444,6 +584,10 @@ func (s *FakeWorkspace) GetVersion(deploymentID, versionID string) Response {
 	// Staged operations are input only; they are read back through the operation endpoints.
 	version := *v
 	version.Operations = nil
+	// A stored IN_PROGRESS version whose lease lapsed reads as INTERRUPTED.
+	if version.Status == bundledeployments.VersionStatusVersionStatusInProgress && !s.leaseLive(d, versionID) {
+		version.Status = versionStatusInterrupted
+	}
 	return Response{Body: version}
 }
 
@@ -455,25 +599,76 @@ func (s *FakeWorkspace) CompleteVersion(req Request, deploymentID, versionID str
 
 	defer s.LockUnlock()()
 
-	d, ok := s.DmsDeployments[deploymentID]
+	d, resp, ok := s.dmsWritable(deploymentID)
 	if !ok {
-		return dmsNotFound("deployment " + deploymentID)
+		return resp
 	}
 	v, ok := d.Versions[versionID]
 	if !ok {
 		return dmsNotFound("version " + versionID)
 	}
 
+	// A closed version can't be completed again, except with the reason it was closed with, which
+	// answers OK without a write: the retry of a completion whose response was lost. A version
+	// closed as LEASE_EXPIRED by the next CreateVersion rejects the late completion of its client.
+	if v.Status != bundledeployments.VersionStatusVersionStatusInProgress {
+		if v.CompletionReason == completeReq.CompletionReason {
+			return Response{Body: *v}
+		}
+		return dmsInvalidArgument(fmt.Sprintf("version %s for deployment %s is already completed with reason %s; cannot re-complete with reason %s",
+			versionID, deploymentID, v.CompletionReason, completeReq.CompletionReason))
+	}
+
 	v.Status = bundledeployments.VersionStatusVersionStatusCompleted
 	v.CompletionReason = completeReq.CompletionReason
+	v.CompleteTime = sdktime.New(time.Unix(0, s.nowNano()).UTC())
+	delete(d.LeaseRenewed, versionID)
 	if completeReq.CompletionReason == bundledeployments.VersionCompleteVersionCompleteSuccess {
 		d.LastSuccessfulVersionID = versionID
+		d.Deployment.Status = bundledeployments.DeploymentStatusDeploymentStatusActive
+	} else {
+		d.Deployment.Status = bundledeployments.DeploymentStatusDeploymentStatusFailed
+	}
+	if resp, crashed := s.dmsCrashed(DmsCrashCompleteVersionCommit); crashed {
+		return resp
 	}
 	return Response{Body: *v}
 }
 
-func (s *FakeWorkspace) Heartbeat() Response {
-	return Response{Body: bundledeployments.HeartbeatResponse{}}
+// Heartbeat renews the lease of an in-progress version.
+func (s *FakeWorkspace) Heartbeat(deploymentID, versionID string) Response {
+	defer s.LockUnlock()()
+
+	d, resp, ok := s.dmsWritable(deploymentID)
+	if !ok {
+		return resp
+	}
+	v, ok := d.Versions[versionID]
+	if !ok {
+		return dmsNotFound("version " + versionID)
+	}
+	if v.Status != bundledeployments.VersionStatusVersionStatusInProgress {
+		return dmsInvalidArgument("version " + versionID + " for deployment " + deploymentID + " is no longer in progress; heartbeat rejected")
+	}
+	s.renewLease(d, versionID)
+	if resp, crashed := s.dmsCrashed(DmsCrashHeartbeatCommit); crashed {
+		return resp
+	}
+	expires := time.Unix(0, d.LeaseRenewed[versionID]+int64(s.dmsLease())).UTC()
+	return Response{Body: map[string]any{"expire_time": expires.Format(time.RFC3339Nano)}}
+}
+
+// checkVersionWritable rejects an operation write to a version that is not in progress. A version
+// whose lease lapsed but that no CreateVersion closed yet is still in progress and takes writes.
+func checkVersionWritable(d *DmsDeployment, deploymentID, versionID string) (Response, bool) {
+	v, ok := d.Versions[versionID]
+	if !ok {
+		return dmsNotFound("version " + versionID + " for deployment " + deploymentID), false
+	}
+	if v.Status != bundledeployments.VersionStatusVersionStatusInProgress {
+		return dmsInvalidArgument("parent version " + versionID + " is not in progress"), false
+	}
+	return Response{}, true
 }
 
 // operationBody renders sequence_id as a JSON string, like the real service.
@@ -655,9 +850,12 @@ func (s *FakeWorkspace) UpdateOperation(req Request, deploymentID, versionID, re
 
 	defer s.LockUnlock()()
 
-	d, ok := s.DmsDeployments[deploymentID]
+	d, resp, ok := s.dmsWritable(deploymentID)
 	if !ok {
-		return dmsNotFound("deployment " + deploymentID)
+		return resp
+	}
+	if resp, ok := checkVersionWritable(d, deploymentID, versionID); !ok {
+		return resp
 	}
 
 	opName := "deployments/" + deploymentID + "/versions/" + versionID + "/operations/" + resourceKey
@@ -669,6 +867,11 @@ func (s *FakeWorkspace) UpdateOperation(req Request, deploymentID, versionID, re
 		return resp
 	}
 	d.applyOperationUpdate(deploymentID, versionID, resourceKey, existing, u)
+	// A successful write renews the version's lease, so the CLI heartbeats only while idle.
+	s.renewLease(d, versionID)
+	if resp, crashed := s.dmsCrashed(DmsCrashUpdateOperationsCommit); crashed {
+		return resp
+	}
 
 	body, err := operationBody(existing)
 	if err != nil {
@@ -736,9 +939,12 @@ func (s *FakeWorkspace) BatchUpdateOperations(req Request, deploymentID, version
 
 	defer s.LockUnlock()()
 
-	d, ok := s.DmsDeployments[deploymentID]
+	d, resp, ok := s.dmsWritable(deploymentID)
 	if !ok {
-		return dmsNotFound("deployment " + deploymentID)
+		return resp
+	}
+	if resp, ok := checkVersionWritable(d, deploymentID, versionID); !ok {
+		return resp
 	}
 	existing := make([]*bundledeployments.Operation, len(updates))
 	for i, u := range updates {
@@ -759,6 +965,10 @@ func (s *FakeWorkspace) BatchUpdateOperations(req Request, deploymentID, version
 			return Response{StatusCode: 500, Body: map[string]string{"message": err.Error()}}
 		}
 		bodies[i] = body
+	}
+	s.renewLease(d, versionID)
+	if resp, crashed := s.dmsCrashed(DmsCrashUpdateOperationsCommit); crashed {
+		return resp
 	}
 	return Response{Body: map[string]any{"operations": bodies}}
 }

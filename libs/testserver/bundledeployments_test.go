@@ -5,8 +5,10 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
+	sdkworkspace "github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -17,6 +19,9 @@ const testVersion = "deployments/1/versions/1"
 func workspaceWithStagedCreates(keys ...string) *FakeWorkspace {
 	workspace := NewFakeWorkspace("http://test.test", "token")
 	d := &DmsDeployment{
+		Versions: map[string]*bundledeployments.Version{
+			"1": {Name: testVersion, VersionId: "1", Status: bundledeployments.VersionStatusVersionStatusInProgress},
+		},
 		Resources:  map[string]bundledeployments.Resource{},
 		Operations: map[string]*bundledeployments.Operation{},
 	}
@@ -193,4 +198,78 @@ func TestUpdateOperationStatusOnlyFailure(test *testing.T) {
 			assert.Equal(test, testCase.sequenceID+1, operation.SequenceId)
 		})
 	}
+}
+
+func createVersion(workspace *FakeWorkspace, versionID, previous string) Response {
+	body := `{"operations":[{"resource_key":"jobs.a","action_type":"OPERATION_ACTION_TYPE_CREATE"}]`
+	if previous != "" {
+		body += `,"previous_version_id":"` + previous + `"`
+	}
+	return workspace.CreateVersion(Request{URL: &url.URL{RawQuery: "version_id=" + versionID}, Body: []byte(body + "}")}, "1")
+}
+
+func TestVersionLease(t *testing.T) {
+	workspace := workspaceWithStagedCreates()
+	d := workspace.DmsDeployments["1"]
+	d.Versions = map[string]*bundledeployments.Version{}
+
+	require.Equal(t, 0, createVersion(workspace, "1", "").StatusCode)
+
+	// The open version holds the deployment.
+	response := createVersion(workspace, "2", "1")
+	require.Equal(t, 400, response.StatusCode)
+	assert.Contains(t, fmt.Sprint(response.Body), "is locked by version 1")
+
+	// A stale previous_version_id is rejected before the lease is looked at.
+	response = createVersion(workspace, "2", "")
+	require.Equal(t, 400, response.StatusCode)
+	assert.Contains(t, fmt.Sprint(response.Body), "previous_version_id is outdated")
+
+	// Once the lease lapses, the version reads as interrupted, still takes heartbeats, and the
+	// next create closes it as LEASE_EXPIRED.
+	workspace.DmsLeaseDuration = time.Nanosecond
+	assert.Equal(t, versionStatusInterrupted, workspace.GetVersion("1", "1").Body.(bundledeployments.Version).Status)
+	require.Equal(t, 0, createVersion(workspace, "2", "1").StatusCode)
+	assert.Equal(t, bundledeployments.VersionCompleteVersionCompleteLeaseExpired, d.Versions["1"].CompletionReason)
+
+	// The client of the expired version can't complete it or heartbeat any more.
+	complete := func(versionID, reason string) Response {
+		return workspace.CompleteVersion(Request{Body: []byte(`{"completion_reason":"` + reason + `"}`)}, "1", versionID)
+	}
+	assert.Equal(t, 400, complete("1", "VERSION_COMPLETE_SUCCESS").StatusCode)
+	assert.Equal(t, 400, workspace.Heartbeat("1", "1").StatusCode)
+
+	// A completion is idempotent for its own reason only.
+	require.Equal(t, 0, complete("2", "VERSION_COMPLETE_SUCCESS").StatusCode)
+	assert.Equal(t, 0, complete("2", "VERSION_COMPLETE_SUCCESS").StatusCode)
+	assert.Equal(t, 400, complete("2", "VERSION_COMPLETE_FAILURE").StatusCode)
+	assert.Equal(t, bundledeployments.DeploymentStatusDeploymentStatusActive, d.Deployment.Status)
+}
+
+func TestDeleteDeploymentTrashes(t *testing.T) {
+	workspace := workspaceWithStagedCreates()
+	require.Equal(t, 0, workspace.DeleteDeployment("1").StatusCode)
+	// The records stay readable; writes and a second delete are rejected.
+	assert.Equal(t, 0, workspace.GetVersion("1", "1").StatusCode)
+	assert.Equal(t, 404, workspace.Heartbeat("1", "1").StatusCode)
+	response := workspace.DeleteDeployment("1")
+	assert.Equal(t, 400, response.StatusCode)
+	assert.Contains(t, fmt.Sprint(response.Body), "already deleted")
+}
+
+func TestDmsCrashCreateDeploymentNode(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test.test", "token")
+	workspace.WorkspaceMkdirs(sdkworkspace.Mkdirs{Path: "/Workspace/state"})
+	create := func() Response {
+		return workspace.CreateDeployment(Request{Body: []byte(`{"initial_parent_path": "/Workspace/state"}`)})
+	}
+	workspace.DmsCrash = func(point DmsCrashPoint) bool { return point == DmsCrashCreateDeploymentNode }
+	require.Equal(t, 500, create().StatusCode)
+	assert.Empty(t, workspace.DmsDeployments)
+	assert.Contains(t, workspace.files, "/Workspace/state/"+dmsDeploymentNodeName)
+
+	// The retry finds the node and finishes the create in place.
+	workspace.DmsCrash = nil
+	require.Equal(t, 0, create().StatusCode)
+	assert.Len(t, workspace.DmsDeployments, 1)
 }

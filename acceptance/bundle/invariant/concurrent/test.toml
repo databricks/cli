@@ -1,0 +1,39 @@
+# Two commands at once, from two checkouts of the bundle, in every interleaving of their requests
+# up to INVARIANT_INTERLEAVE_DEPTH preemptions (see interleave.go).
+Cloud = false
+# The suite orders every request itself; a fault would change the schedule.
+FaultInjection = false
+
+EnvMatrix.INPUT_CONFIG = ["job.yml.tmpl"]
+# PAIR is <command of checkout A>-<command of checkout B>, see concurrentCommands.
+EnvMatrix.PAIR = [
+    "deploy-deploy",
+    "deploy-plan",
+    "update-update",
+    "update-plan",
+    "update-summary",
+    "update-destroy",
+    "destroy-destroy",
+    "destroy-plan",
+    "bind-bind",
+    "bind-plan",
+    "unbind-unbind",
+    "unbind-update",
+]
+# LOCK=off turns the deploy lock off, as development mode does, for the pairs that write the same
+# resources: then only the deployment history service (DMS=true) keeps them apart.
+EnvMatrix.LOCK = ["", "off"]
+# STATE=dms keeps the resource state in the deployment history service rather than in
+# resources.json (DMS=true alone records history next to the file state).
+EnvMatrix.STATE = ["", "dms"]
+EnvMatrixExclude.dms_state_needs_dms = ["STATE=dms", "DMS="]
+EnvMatrixExclude.lock_off_only_writers = ["LOCK=off", "PAIR=*-plan"]
+EnvMatrixExclude.lock_off_only_writers_summary = ["LOCK=off", "PAIR=*-summary"]
+EnvMatrixExclude.lock_off_only_writers_bind = ["LOCK=off", "PAIR=bind-*"]
+EnvMatrixExclude.lock_off_only_writers_unbind = ["LOCK=off", "PAIR=unbind-*"]
+# Without the lock and the history service nothing keeps two deploys apart, by design.
+EnvMatrixExclude.lock_off_needs_dms = ["LOCK=off", "DMS="]
+# Unbind is not supported for a deployment that keeps its state in the history service.
+EnvMatrixExclude.dms_state_no_unbind = ["STATE=dms", "PAIR=unbind-*"]
+# The bind pairs start from an unbound resource, which needs an unbind.
+EnvMatrixExclude.dms_state_no_bind = ["STATE=dms", "PAIR=bind-*"]

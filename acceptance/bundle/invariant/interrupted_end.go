@@ -202,7 +202,7 @@ var operationLogs = []string{"PostgresOperations"}
 
 // deploymentHistory are the parts of a deployment in the deployment history service (DMS=true)
 // that record each deploy. Its Resources, the state the service keeps, are compared.
-var deploymentHistory = []string{"Versions", "Operations", "LastSuccessfulVersionID"}
+var deploymentHistory = []string{"Versions", "Operations", "LastSuccessfulVersionID", "LeaseRenewed"}
 
 // unorderedLists are the parts of the workspace that map an object to a set kept as a list: the
 // grants of a securable and the ACLs of a secret scope. The fake server keeps them in the order the
@@ -219,6 +219,12 @@ func decodeBackend(t require.TestingT, snapshot string, e *end) any {
 		if deployment, ok := deployment.(map[string]any); ok {
 			for _, field := range deploymentHistory {
 				delete(deployment, field)
+			}
+			// The status is the outcome of the last version: a deploy that finishes an interrupted
+			// one and has nothing left to record creates no version, so the interrupted version's
+			// FAILED stays.
+			if record, ok := deployment["Deployment"].(map[string]any); ok {
+				delete(record, "status")
 			}
 		}
 	}

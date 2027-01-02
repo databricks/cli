@@ -25,6 +25,7 @@ import (
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/cloud_sweep"
 
 	// Each config with hooks registers them in its file's init.
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/concurrent"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/configs"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/continue_293"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/crashed_create"
