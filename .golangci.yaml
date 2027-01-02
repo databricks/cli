@@ -213,7 +213,7 @@ linters:
           msg: Use yamlutil.Encode from libs/yamlutil instead; yaml.NewEncoder wraps lines at 80 columns in go-yaml v4 (yaml/go-yaml#525).
         - pattern: '^time\.(Sleep|After|NewTimer|Tick|NewTicker)$'
           pkg: '^time$'
-          msg: 'Use retry.Sleep(ctx, d) or retry.WithTimeout(ctx, d) from libs/retry, which tests can put on the fake clock (DATABRICKS_TEST_FAKE_CLOCK); a wait that must take real time needs //nolint:forbidigo // <why>.'
+          msg: 'Use retry.Sleep(ctx, d) from libs/retry, which tests can put on the fake clock (DATABRICKS_TEST_FAKE_CLOCK), and bound a poll with retry.WithTimeout or retry.StartDeadline, not context.WithTimeout: on the fake clock Sleep returns at once and only those count its pauses. A wait that must take real time needs //nolint:forbidigo // <why>.'
       analyze-types: true
     recvcheck:
       # recvcheck v0.3 switched its built-in exclusions from Marshal* to
