@@ -1,0 +1,20 @@
+# The terminal counterpart of install-no-agents: a machine with no coding agent, where an interactive install prints the
+# same message instead of opening an agent picker in which every agent is "not found".
+sethome home
+without_agents
+
+title "no agent found in a terminal: after the scope prompt, no picker opens, the run prints the no-agents message and fails"
+# The scope labels hold full paths, so the terminal is wider than the default to keep them on one row.
+trace ptytest --size 200x40 -- $CLI aitools install <<'TAPE'
+wait "Where should skills be installed?"
+snapshot scope
+key Enter
+wait "nothing was installed; follow the steps above"
+wait-not "Select agents to set up"
+snapshot no-agents
+expect-exit 1
+TAPE
+
+title "nothing is written under the home directory's .databricks/aitools"
+cd home
+trace find.py --dirs 'aitools' --expect 0

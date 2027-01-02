@@ -53,7 +53,8 @@ Escape hatches:
 
 Agent selection:
   --agents <name>[,...]  Act only on the named agents (works for undetected ones).
-  (unset, interactive)   A picker over all known agents, detected ones pre-checked.
+  (unset, interactive)   A picker over all known agents, detected ones pre-checked;
+                         with none detected, no picker (see the exit code below).
   (unset, non-interactive) Act on every detected agent.
 
 Non-interactive runs (no terminal, or called by a coding agent) never prompt:
@@ -302,7 +303,8 @@ Escape hatches:
 
 Agent selection:
   --agents <name>[,...]  Act only on the named agents (works for undetected ones).
-  (unset, interactive)   A picker over all known agents, detected ones pre-checked.
+  (unset, interactive)   A picker over all known agents, detected ones pre-checked;
+                         with none detected, no picker (see the exit code below).
   (unset, non-interactive) Act on every detected agent.
 
 Non-interactive runs (no terminal, or called by a coding agent) never prompt:
