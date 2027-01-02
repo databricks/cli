@@ -423,6 +423,7 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"pipelines list-graph-elements",
 		"pipelines list-pipeline-events",
 		"pipelines list-pipelines",
+		"pipelines start-update",
 		"policy-compliance-for-clusters cancel-pending-cluster-enforcement",
 		"policy-compliance-for-clusters enforce-compliance",
 		"policy-compliance-for-clusters get-compliance",

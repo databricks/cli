@@ -1,6 +1,8 @@
 
 === the SDK that --debug logs
 
+=== start-update --wait runs on the selected SDK
+
 === the legacy SDK when DATABRICKS_CLI_GO_SDK is unset
 
 === a command without a modular constructor logs no SDK
