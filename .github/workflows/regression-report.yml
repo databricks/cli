@@ -100,6 +100,13 @@ jobs:
           # so it reuses the key push.yml saves for its Linux test job.
           cache-key: test-direct
 
+      # Same as in push.yml: tests that run job tasks as Databricks compute does sandbox them
+      # with setuid bubblewrap, and skip without it.
+      - name: Install bubblewrap
+        run: |
+          sudo apt-get update && sudo apt-get install -y bubblewrap
+          sudo chmod u+s "$(command -v bwrap)"
+
       # `git diff --merge-base origin/main` needs origin/main and enough history. This must run
       # AFTER setup-build-environment, whose own checkout would re-shallow the repo.
       - name: Fetch origin/main

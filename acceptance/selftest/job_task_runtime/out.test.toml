@@ -1,0 +1,4 @@
+Cloud = false
+JobTaskRuntime = true
+GOOS.darwin = false
+GOOS.windows = false

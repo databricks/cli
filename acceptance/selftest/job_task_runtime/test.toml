@@ -1,0 +1,22 @@
+# The test server runs the job task under bubblewrap, which is Linux only.
+JobTaskRuntime = true
+GOOS.darwin = false
+GOOS.windows = false
+
+Ignore = [
+  "dist",
+]
+
+[[Repls]]
+Old = '/runs/\d+'
+New = '/runs/[RUN_ID]'
+
+# The wheel's platform tag names the architecture of the machine that runs the task.
+[[Repls]]
+Old = 'databricks-0\.0\.0-py3-none-\S+\.whl'
+New = '[CLI_WHEEL]'
+
+# A serverless task's host is a loopback proxy on a port of its own.
+[[Repls]]
+Old = 'http://127\.0\.0\.1:\d+'
+New = '[SERVERLESS_PROXY_URL]'

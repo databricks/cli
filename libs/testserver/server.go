@@ -100,6 +100,11 @@ type Server struct {
 
 	RequestCallback  func(request *Request)
 	ResponseCallback func(request *Request, response *EncodedResponse)
+
+	// JobTaskRuntime serves the job tasks the server runs the run's credential at
+	// /Workspace/.proc/self, as Databricks compute does (see
+	// FakeWorkspace.prepareTaskProcess). Linux only; set it before the first request.
+	JobTaskRuntime bool
 }
 
 type Request struct {
@@ -464,6 +469,7 @@ func (s *Server) getWorkspaceForToken(token string) *FakeWorkspace {
 	} else {
 		ws = NewFakeWorkspace(s.URL, token)
 	}
+	ws.jobTaskRuntime = s.JobTaskRuntime
 	s.fakeWorkspaces[key] = ws
 	return ws
 }

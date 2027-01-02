@@ -31,7 +31,7 @@ func TestRequestFaultDropsRetriedAttempt(t *testing.T) {
 		// A stub answering with an error keeps every attempt recorded, fault or not.
 		{Pattern: "GET /api/2.0/stub-error", Response: testserver.Response{StatusCode: 503, Body: "{}"}},
 	}
-	url, _ := startLocalServer(t, stubs, true, false, nil, outputDir, run)
+	url, _ := startLocalServer(t, stubs, true, false, nil, outputDir, run, false)
 
 	assert.Equal(t, 200, get(t, url+"/api/2.0/ok"))
 	assert.Equal(t, 503, get(t, url+"/api/2.0/ok"))
@@ -57,7 +57,7 @@ func TestRequestFaultDropsRetriedAttemptWithFreshUploadTime(t *testing.T) {
 	run := &FaultRun{Planned: &testserver.RequestFault{Request: "POST /telemetry-ext", Occurrence: 1, Kind: testserver.FaultInternalError}}
 	outputDir := t.TempDir()
 	stubs := []ServerStub{{Pattern: "POST /telemetry-ext", Response: testserver.Response{Body: "{}"}}}
-	url, _ := startLocalServer(t, stubs, true, false, nil, outputDir, run)
+	url, _ := startLocalServer(t, stubs, true, false, nil, outputDir, run, false)
 
 	// libs/telemetry sets a fresh uploadTime on each attempt.
 	assert.Equal(t, 500, post(t, url+"/telemetry-ext", `{"uploadTime": 1, "protoLogs": ["a"]}`))
@@ -199,7 +199,7 @@ func TestDrawFaultsSkipsSelfFaultedTests(t *testing.T) {
 // The proxy answers POST /__testserver/fault itself, so the testserver behind it never sees it.
 func TestDrawFaultsSkipsTestsFaultingThroughTheProxy(t *testing.T) {
 	run := &FaultRun{}
-	upstream, _ := startLocalServer(t, nil, false, false, nil, t.TempDir(), run)
+	upstream, _ := startLocalServer(t, nil, false, false, nil, t.TempDir(), run, false)
 	proxy := startProxyServer(t, &sdkconfig.Config{Host: upstream, Token: "token"}, false, false, nil, t.TempDir(), run)
 	get(t, proxy+"/api/2.0/preview/scim/v2/Me")
 	_, err := DrawFaults(t, TestConfig{}, run, 1)
