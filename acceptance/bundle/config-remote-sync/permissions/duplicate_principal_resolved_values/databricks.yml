@@ -1,0 +1,62 @@
+bundle:
+  name: test-sync-duplicate-resolved
+
+variables:
+  level:
+    default: CAN_MANAGE_RUN
+  user:
+    default: same@example.test
+
+resources:
+  jobs:
+    var_level:
+      name: test-sync-duplicate-var-level
+      permissions:
+        - user_name: same@example.test
+          level: CAN_MANAGE
+      tasks: &tasks
+        - task_key: t1
+          notebook_task:
+            notebook_path: /Shared/notebook
+    var_user:
+      name: test-sync-duplicate-var-user
+      permissions:
+        - user_name: ${var.user}
+          level: CAN_VIEW
+      tasks: *tasks
+    replaced:
+      name: test-sync-duplicate-replaced
+      permissions:
+        - user_name: same@example.test
+          level: CAN_VIEW
+        - user_name: same@example.test
+          level: CAN_VIEW
+      tasks: *tasks
+    alias:
+      name: test-sync-duplicate-alias
+      permissions:
+        - &viewer
+          user_name: same@example.test
+          level: CAN_VIEW
+        - *viewer
+      tasks: *tasks
+    without_level:
+      name: test-sync-duplicate-without-level
+      permissions:
+        - user_name: same@example.test
+          level: CAN_VIEW
+        - user_name: same@example.test
+      tasks: *tasks
+
+environments:
+  default:
+    resources:
+      jobs:
+        var_level:
+          permissions:
+            - user_name: same@example.test
+              level: ${var.level}
+        var_user:
+          permissions:
+            - user_name: same@example.test
+              level: CAN_VIEW

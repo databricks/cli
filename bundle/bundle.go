@@ -180,6 +180,12 @@ type Bundle struct {
 	// selected; SelectTarget reports only the selected target's warning.
 	TargetComputeIdWarnings map[string]diag.Diagnostics
 
+	// PermissionDeclarations holds, per resource key (resources.<type>.<name>) and principal,
+	// the entries FixPermissions merged into one because the config declares the principal
+	// more than once. config-remote-sync writes a remote change to the merged entry only, so
+	// it checks whether the others would undo the change on the next deploy.
+	PermissionDeclarations map[string]map[string][]PermissionDeclaration
+
 	// Target stores a snapshot of the Root.Bundle.Target configuration when it was selected by SelectTarget.
 	Target *config.Target `json:"target_config,omitempty" bundle:"internal"`
 
@@ -574,4 +580,10 @@ func (b *Bundle) IsImmutableFolder() bool {
 // workspace directly instead of uploaded copies.
 func (b *Bundle) IsSourceLinkedDeployment() bool {
 	return b.SyncMode() == config.SyncModeInPlace
+}
+
+// PermissionDeclaration is a permission entry the config declares for a principal.
+type PermissionDeclaration struct {
+	Location diag.Location
+	Level    string
 }

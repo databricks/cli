@@ -1,0 +1,220 @@
+
+>>> [CLI] bundle deploy 2>&1 | grep -v "^Warning\|^  at \|^  in \|^Set level\|^$" || true
+Bundle "test-sync-duplicate-resolved" path: /Workspace/Users/[USERNAME]/.bundle/test-sync-duplicate-resolved/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sync-duplicate-resolved/default/files...
+Created jobs.alias
+Created jobs.alias.permissions
+Created jobs.replaced
+Created jobs.replaced.permissions
+Created jobs.var_level
+Created jobs.var_level.permissions
+Created jobs.var_user
+Created jobs.var_user.permissions
+Created jobs.without_level
+Created jobs.without_level.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 10 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A level from a variable in the environment override outranks the lowered one; the description is still written
+
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[VAR_LEVEL_ID]" | jq '{status, changes, skippedChanges}'
+Warning: permission without a level is ignored
+  at resources.jobs.without_level.permissions[1]
+  in databricks.yml:48:11
+
+Set level
+
+{
+  "status": "partial",
+  "changes": {
+    "resources.jobs.var_level": {
+      "description": {
+        "operation": "add",
+        "value": "edited in the UI"
+      },
+      "permissions[user_name='same@example.test'].level": {
+        "operation": "skip",
+        "value": "CAN_VIEW",
+        "reason": "the principal is declared 2 times in permissions (databricks.yml:15:11, databricks.yml:57:15); keep one declaration"
+      }
+    }
+  },
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.var_level",
+      "reason": "permissions_duplicate_principal"
+    }
+  ]
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -19,4 +19,5 @@
+           notebook_task:
+             notebook_path: /Shared/notebook
++      description: edited in the UI
+     var_user:
+       name: test-sync-duplicate-var-user
+
+>>> [CLI] bundle plan
+update jobs.var_level.permissions
+  ~ [user_name='same@example.test'].level: "CAN_MANAGE" (remote: "CAN_VIEW")
+
+Plan: 0 to add, 1 to change, 0 to delete, 9 unchanged
+
+=== A principal from a variable is the same principal as the literal one
+
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[VAR_USER_ID]" | jq '{status, changes, skippedChanges}'
+Warning: permission without a level is ignored
+  at resources.jobs.without_level.permissions[1]
+  in databricks.yml:49:11
+
+Set level
+
+{
+  "status": "partial",
+  "changes": {
+    "resources.jobs.var_user": {
+      "permissions[user_name='same@example.test']": {
+        "operation": "skip",
+        "reason": "the principal is declared 2 times in permissions (databricks.yml:25:11, databricks.yml:62:15); keep one declaration"
+      }
+    }
+  },
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.var_user",
+      "reason": "permissions_duplicate_principal"
+    }
+  ]
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+
+>>> [CLI] bundle plan
+update jobs.var_user.permissions
+  + [user_name='same@example.test']:
+      = {level: "CAN_VIEW", user_name: "same@example.test"}
+      @ not set
+
+=== A principal that replaces a skipped one is still added
+
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[REPLACED_ID]" | jq '{status, changes, skippedChanges}'
+Warning: permission without a level is ignored
+  at resources.jobs.without_level.permissions[1]
+  in databricks.yml:49:11
+
+Set level
+
+{
+  "status": "partial",
+  "changes": {
+    "resources.jobs.replaced": {
+      "permissions[user_name='other@example.test']": {
+        "operation": "add",
+        "value": {
+          "level": "CAN_VIEW",
+          "user_name": "other@example.test"
+        }
+      },
+      "permissions[user_name='same@example.test']": {
+        "operation": "skip",
+        "reason": "the principal is declared 2 times in permissions (databricks.yml:31:11, databricks.yml:33:11); keep one declaration"
+      }
+    }
+  },
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.replaced",
+      "reason": "unapplied_changes"
+    }
+  ]
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -33,4 +33,6 @@
+         - user_name: same@example.test
+           level: CAN_VIEW
++        - level: CAN_VIEW
++          user_name: other@example.test
+       tasks: *tasks
+     alias:
+
+>>> [CLI] bundle plan
+update jobs.replaced.permissions
+  + [user_name='same@example.test']:
+      = {level: "CAN_VIEW", user_name: "same@example.test"}
+      @ not set
+
+=== An entry repeated through a YAML alias counts as two declarations
+
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[ALIAS_ID]" | jq '{status, changes, skippedChanges}'
+Warning: permission without a level is ignored
+  at resources.jobs.without_level.permissions[1]
+  in databricks.yml:51:11
+
+Set level
+
+{
+  "status": "partial",
+  "changes": {
+    "resources.jobs.alias": {
+      "permissions[user_name='same@example.test']": {
+        "operation": "skip",
+        "reason": "the principal is declared 2 times in permissions (databricks.yml:41:11, 2 times at this location); keep one declaration"
+      }
+    }
+  },
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.alias",
+      "reason": "permissions_duplicate_principal"
+    }
+  ]
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+
+>>> [CLI] bundle plan
+update jobs.alias.permissions
+  + [user_name='same@example.test']:
+      = {level: "CAN_VIEW", user_name: "same@example.test"}
+      @ not set
+
+=== An entry without a level does not count as a declaration
+
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[WITHOUT_LEVEL_ID]" | jq '{status, changes, skippedChanges}'
+Warning: permission without a level is ignored
+  at resources.jobs.without_level.permissions[1]
+  in databricks.yml:51:11
+
+Set level
+
+{
+  "status": "success",
+  "changes": {
+    "resources.jobs.without_level": {
+      "permissions[user_name='same@example.test']": {
+        "operation": "remove"
+      }
+    }
+  },
+  "skippedChanges": null
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -48,6 +48,4 @@
+       permissions:
+         - user_name: same@example.test
+-          level: CAN_VIEW
+-        - user_name: same@example.test
+       tasks: *tasks
+
+
+>>> [CLI] bundle plan
+No change to jobs.without_level.permissions

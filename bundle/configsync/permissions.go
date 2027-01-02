@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -11,6 +12,8 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/dyn"
@@ -173,6 +176,80 @@ func declaredPrincipals(b *bundle.Bundle, resourceKey string) map[string]string 
 		}
 	}
 	return result
+}
+
+// duplicateDeclarationsReason returns why a change to a principal's permission is left unapplied
+// when the resource declares that principal more than once, or "" when it can be written.
+// FixPermissions merges the declarations into the one with the highest level, and only that one
+// is written to, so a removal or a lower level would be undone by the others on the next deploy.
+func duplicateDeclarationsReason(b *bundle.Bundle, resourceKey, fieldPath string, change *ConfigChangeDesc) string {
+	node, err := structpath.ParsePath(fieldPath)
+	if err != nil {
+		return ""
+	}
+	nodes := node.AsSlice()
+	if len(nodes) < 2 {
+		return ""
+	}
+	if key, ok := nodes[0].StringKey(); !ok || key != "permissions" {
+		return ""
+	}
+	key, value, ok := nodes[1].KeyValue()
+	if !ok {
+		return ""
+	}
+	principal := resourcemutator.PermissionPrincipal(dyn.V(map[string]dyn.Value{key: dyn.V(value)}))
+	declarations := b.PermissionDeclarations[resourceKey][principal]
+	if len(declarations) < 2 {
+		return ""
+	}
+
+	newLevel := ""
+	if change.Operation != OperationRemove {
+		if len(nodes) == 3 {
+			// Only the level decides what the merged entry grants.
+			if field, ok := nodes[2].StringKey(); !ok || field != "level" {
+				return ""
+			}
+			newLevel, _ = change.Value.(string)
+		} else if entry, ok := change.Value.(map[string]any); ok {
+			newLevel, _ = entry["level"].(string)
+		}
+	}
+	// The level is written to the declaration with the highest one, so it takes effect unless
+	// another declaration also outranks it.
+	if newLevel != "" {
+		outranking := 0
+		for _, d := range declarations {
+			if resources.CompareLevels(d.Level, newLevel) > 0 {
+				outranking++
+			}
+		}
+		if outranking <= 1 {
+			return ""
+		}
+	}
+
+	// An entry repeated through a YAML alias, or declared in Python, shares a location, so it is
+	// named once, with its count.
+	var locations []string
+	counts := make(map[string]int)
+	for _, d := range declarations {
+		location := d.Location
+		if rel, err := filepath.Rel(b.BundleRootPath, location.File); err == nil {
+			location.File = rel
+		}
+		if counts[location.String()] == 0 {
+			locations = append(locations, location.String())
+		}
+		counts[location.String()]++
+	}
+	for i, location := range locations {
+		if n := counts[location]; n > 1 {
+			locations[i] = fmt.Sprintf("%s, %d times at this location", location, n)
+		}
+	}
+	return fmt.Sprintf("the principal is declared %d times in permissions (%s); keep one declaration", len(declarations), strings.Join(locations, ", "))
 }
 
 func (c Changes) set(resourceKey, fieldPath string, change *ConfigChangeDesc) {
