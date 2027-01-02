@@ -59,7 +59,8 @@ const jobRunsKeptFor = 60 * 24 * time.Hour
 // that is behind.
 const sweepClockMargin = 10 * time.Minute
 
-// listJobRuns lists the runs started since since whose run_name, the job's name, contains substr.
+// listJobRuns lists the runs started after since, less sweepClockMargin, whose run_name, the
+// job's name, contains substr.
 // The runs list has no name filter, and the shared test workspace starts about 900 runs a day
 // (AWS, 2027-01), so a sweep lists only the runs started since its batch or subtest did. A zero
 // since lists all the runs Jobs keeps. Without a job_id the list also has the runs of deleted jobs
