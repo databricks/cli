@@ -542,6 +542,14 @@ type FakeWorkspace struct {
 	// creates, so the node is what makes the ID valid in between.
 	DmsDeploymentNodes map[string]string
 
+	// DmsLeaseDuration overrides dmsLeaseDuration when positive, so a test can let a lease lapse.
+	DmsLeaseDuration time.Duration `json:"-"`
+
+	// DmsCrash, when set, is asked at each DmsCrashPoint a DMS handler passes; returning true makes
+	// the handler stop there and answer 500, keeping what it wrote before the point, as a service
+	// pod that dies there does. See DmsCrashPoint for the points.
+	DmsCrash func(point DmsCrashPoint) bool `json:"-"`
+
 	// GitWebhookTriggers holds auto-deploy triggers, keyed by trigger ID.
 	GitWebhookTriggers map[string]*fakeWebhookTrigger
 

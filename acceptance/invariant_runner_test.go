@@ -1013,6 +1013,51 @@ func (vr *variantRun) UseReplayedWorkspace(rec testserver.Recording, k int) {
 	vr.useServer(server, rec.Token)
 }
 
+func (vr *variantRun) Checkout(name string) invariant.Variant {
+	vr.t.Helper()
+	require.Empty(vr.t, vr.runner.cliPath, "a checkout is only supported for the in-process CLI")
+	dir := filepath.Join(filepath.Dir(vr.tmpDir), name)
+	require.NoError(vr.t, os.MkdirAll(dir, 0o755))
+	err := filepath.WalkDir(vr.tmpDir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(vr.tmpDir, path)
+		if err != nil || rel == "." {
+			return err
+		}
+		if d.IsDir() && rel == ".databricks" {
+			return filepath.SkipDir
+		}
+		dst := filepath.Join(dir, rel)
+		if d.IsDir() {
+			return os.MkdirAll(dst, 0o755)
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(dst, data, info.Mode().Perm())
+	})
+	require.NoError(vr.t, err)
+	c := vr.WithT(vr.t).(*variantRun)
+	c.tmpDir = dir
+	c.SetEnv("TEST_TMP_DIR", dir)
+	c.SetEnv("DATABRICKS_BUNDLE_ROOT", dir)
+	return c
+}
+
+func (vr *variantRun) WithTransport(wrap func(http.RoundTripper) http.RoundTripper) invariant.Variant {
+	require.Empty(vr.t, vr.runner.cliPath, "a transport wrapper is only supported for the in-process CLI")
+	c := vr.WithT(vr.t).(*variantRun)
+	c.ctx = httptransport.WithTransport(c.ctx, wrap(httptransport.FromContext(c.ctx)))
+	return c
+}
+
 func (vr *variantRun) SetWALStore(store dstate.WALStore) {
 	require.Empty(vr.t, vr.runner.cliPath, "the WAL store is only used by the in-process CLI")
 	vr.ctx = dstate.WithWALStore(vr.ctx, store)

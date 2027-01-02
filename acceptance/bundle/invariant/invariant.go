@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -112,6 +113,14 @@ type Variant interface {
 	// SetWALStore makes the commands that follow keep their WAL in store.
 	SetWALStore(store dstate.WALStore)
 
+	// Checkout returns a copy of the variant in a new bundle dir next to TmpDir, holding a copy of
+	// its files without .databricks: a second clone of the bundle, on the same workspace, with its
+	// own local state, WAL and deploy-lock bookkeeping. In-process CLI only.
+	Checkout(name string) Variant
+	// WithTransport returns a copy of the variant whose commands send their requests through
+	// wrap(rt), where rt is the transport they use now. In-process CLI only.
+	WithTransport(wrap func(http.RoundTripper) http.RoundTripper) Variant
+
 	// CLI293 returns the path to the downloaded CLI v0.293.0 binary.
 	CLI293() (string, error)
 	// DecodeBitmapWithPython decodes a bundle bitmap with the Python implementation.
@@ -199,6 +208,14 @@ func (v *trackedVariant) WithT(t *testing.T) Variant {
 
 func (v *trackedVariant) WithoutDeadline() Variant {
 	return &trackedVariant{Variant: v.Variant.WithoutDeadline(), tracking: v.tracking}
+}
+
+func (v *trackedVariant) Checkout(name string) Variant {
+	return &trackedVariant{Variant: v.Variant.Checkout(name), tracking: v.tracking}
+}
+
+func (v *trackedVariant) WithTransport(wrap func(http.RoundTripper) http.RoundTripper) Variant {
+	return &trackedVariant{Variant: v.Variant.WithTransport(wrap), tracking: v.tracking}
 }
 
 func (v *trackedVariant) ReadPlan() bool {

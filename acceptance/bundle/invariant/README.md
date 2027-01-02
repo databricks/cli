@@ -37,6 +37,22 @@ Every killed case records the crashed suites' cut it is nearest to (`event`: the
 backend applied, `<node>/wal` or `deploy/finalized` after a WAL line or Finalize, `deploy/start`, or
 nothing when a write was in flight) and the rule that excludes that cut as a known bug (`known`).
 
+`concurrent` (`interleave.go`, `interleave_sched.go`) runs two commands at once, from two checkouts
+of the bundle on one workspace, and orders their requests with a deterministic scheduler: each
+command's transport blocks before every request until the schedule gives its command the turn, and
+the in-memory server handles a request whole, so the workspace sees exactly the scheduled order. A
+schedule is A<i>.B*.A*: A takes i steps, B runs to the end, A finishes (and the mirror); depth 2
+adds A<i>.B<j>.A*.B*. The pair is `PAIR` in `concurrent/test.toml`, with the deploy lock on or off
+(`LOCK=off`, as in development mode) and the state in `resources.json` or in the deployment history
+service (`STATE=dms`). Each schedule checks exclusion (no write without the lock or the history
+version), clean errors, atomic view for plan and summary, no lost update, and that a deploy
+afterwards converges with no duplicate. Known bugs (`knownBugsByKind`) skip their schedules;
+INVARIANT_INTERLEAVE_STRICT=1 fails them.
+
+    go test ./acceptance -run TestInvariant/concurrent                                # depth 1
+    INVARIANT_INTERLEAVE_DEPTH=2 go test ./acceptance -run TestInvariant/concurrent -timeout 0
+    go test ./acceptance -run 'TestInvariant/concurrent/DMS=/.*/PAIR=deploy-deploy/.*/A3.B\*.A\*$'   # one schedule
+
 To add a test, add a config to `configs/` and list it in `test.toml`. A config that needs setup
 before its deploy or cleanup after it (a table, an env var) gets a file in `configs/` named after
 it, whose `init` registers its hooks with `invariant.RegisterConfigHooks` (see `configs/feature.go`).
