@@ -1,0 +1,14 @@
+export DATABRICKS_TOKEN=""
+export DATABRICKS_CLIENT_ID=client_id
+export DATABRICKS_CLIENT_SECRET=client_secret
+export DOCKER_CONFIG="$PWD/docker"
+unset DOCKER_HOST DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_TLS
+
+title "An SSH endpoint fails before any request, with no fallback to the registry"
+trace DOCKER_HOST=ssh://me@docker.test musterr $CLI software-artifacts import --source registry.invalid/team/trainer:1.4 --catalog main --schema ml_images
+trace print_requests.py --get //api
+
+title "A missing Docker context counts as an unreachable daemon"
+DOCKER_CONTEXT=gone musterr $CLI software-artifacts import --source registry.invalid/team/trainer:1.4 --catalog main --schema ml_images 2> LOG.missing-context
+contains.py "Reading registry.invalid/team/trainer:1.4 from its registry" "Error: read source image registry.invalid/team/trainer:1.4: " "The local Docker image store was not checked, because the current Docker context \"gone\" does not exist" < LOG.missing-context > /dev/null
+trace print_requests.py --get //api
