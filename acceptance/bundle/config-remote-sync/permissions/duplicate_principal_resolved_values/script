@@ -1,0 +1,39 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+# Each sync is followed by the plan's changes to the permissions of the job just synced.
+sync() {
+    cp databricks.yml databricks.yml.backup
+    trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$1" | jq '{status, changes, skippedChanges}'
+    trace diff.py databricks.yml.backup databricks.yml
+    rm databricks.yml.backup
+    trace $CLI bundle plan 2>/dev/null | grep -A3 "jobs.$2.permissions" || echo "No change to jobs.$2.permissions"
+}
+
+acl() {
+    echo '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"}'"$1"']}'
+}
+
+trace $CLI bundle deploy 2>&1 | grep -v "^Warning\|^  at \|^  in \|^Set level\|^$" || true
+var_level_id=$(read_id.py var_level)
+var_user_id=$(read_id.py var_user)
+replaced_id=$(read_id.py replaced)
+without_level_id=$(read_id.py without_level)
+
+title "A level from a variable in the environment override outranks the lowered one"
+$CLI permissions set jobs "$var_level_id" --json "$(acl ',{"permission_level":"CAN_VIEW","user_name":"same@example.test"}')" >> LOG.permissions_set
+sync "$var_level_id" var_level
+
+title "A principal from a variable is the same principal as the literal one"
+$CLI permissions set jobs "$var_user_id" --json "$(acl '')" >> LOG.permissions_set
+sync "$var_user_id" var_user
+
+title "A principal that replaces a skipped one is still added"
+$CLI permissions set jobs "$replaced_id" --json "$(acl ',{"permission_level":"CAN_VIEW","user_name":"other@example.test"}')" >> LOG.permissions_set
+sync "$replaced_id" replaced
+
+title "An entry without a level does not count as a declaration"
+$CLI permissions set jobs "$without_level_id" --json "$(acl '')" >> LOG.permissions_set
+sync "$without_level_id" without_level

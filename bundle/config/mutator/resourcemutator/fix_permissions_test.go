@@ -3,6 +3,7 @@ package resourcemutator
 import (
 	"testing"
 
+	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -42,7 +43,7 @@ func TestFixPermissionsZeroOpsAgentKeepsDeployerAccess(t *testing.T) {
 	})
 
 	var diags diag.Diagnostics
-	result, err := processPermissions(user, &diags)(path, permissions)
+	result, err := processPermissions(user, &diags, map[string]map[string][]bundle.PermissionDeclaration{})(path, permissions)
 	require.NoError(t, err)
 	require.Empty(t, diags)
 	assert.Equal(t, []any{map[string]any{"level": "CAN_MANAGE", "user_name": user}}, result.AsAny())
@@ -55,8 +56,15 @@ func TestUseMaximumLevelKeepsDeclaredEntries(t *testing.T) {
 	lower := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), "group_name": dyn.V("users")}, viewerLoc)
 	higher := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), "group_name": dyn.V("users")}, managerLoc)
 
-	result, diags := useMaximumLevel(dyn.NewPath(), dyn.V([]dyn.Value{viewer, lower, higher}))
+	result, declared, diags := useMaximumLevel(dyn.NewPath(), dyn.V([]dyn.Value{viewer, lower, higher}))
 	require.Empty(t, diags)
+	// Only a principal declared more than once is recorded.
+	assert.Equal(t, map[string][]bundle.PermissionDeclaration{
+		"group_name:users": {
+			{Location: viewerLoc[0], Level: "CAN_VIEW"},
+			{Location: managerLoc[0], Level: "CAN_MANAGE"},
+		},
+	}, declared)
 
 	permissions := result.MustSequence()
 	require.Len(t, permissions, 2)
@@ -98,8 +106,9 @@ func TestUseMaximumLevelMergesServicePrincipalUserName(t *testing.T) {
 			secondLoc := []diag.Location{{File: "second.yml", Line: 2}}
 			first := dyn.NewValue(map[string]dyn.Value{"level": dyn.V(firstLevel), tc.firstKey: dyn.V(principal)}, firstLoc)
 			second := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), tc.secondKey: dyn.V(principal)}, secondLoc)
-			result, diags := useMaximumLevel(dyn.NewPath(), dyn.V([]dyn.Value{first, second}))
+			result, declared, diags := useMaximumLevel(dyn.NewPath(), dyn.V([]dyn.Value{first, second}))
 			require.Empty(t, diags)
+			assert.Len(t, declared["service_principal_name:"+principal], 2)
 			permissions := result.MustSequence()
 			require.Len(t, permissions, 1)
 			assert.Equal(t, "CAN_MANAGE", permissions[0].Get("level").MustString())
@@ -112,4 +121,14 @@ func TestUseMaximumLevelMergesServicePrincipalUserName(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestUseMaximumLevelDoesNotRecordIgnoredOrAddedEntries(t *testing.T) {
+	loc := []diag.Location{{File: "databricks.yml", Line: 10}}
+	declared := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), "user_name": dyn.V("a@example.com")}, loc)
+	withoutLevel := dyn.NewValue(map[string]dyn.Value{"user_name": dyn.V("a@example.com")}, loc)
+	added := dyn.V(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), "user_name": dyn.V("a@example.com")})
+
+	_, duplicates, _ := useMaximumLevel(dyn.NewPath(), dyn.V([]dyn.Value{declared, withoutLevel, added}))
+	assert.Empty(t, duplicates)
 }

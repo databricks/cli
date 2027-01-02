@@ -3,6 +3,7 @@ package resourcemutator
 import (
 	"context"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -56,7 +57,7 @@ func (m *fixPermissions) Name() string {
 	return "FixPermissions"
 }
 
-func processPermissions(currentUser string, diags *diag.Diagnostics) dyn.MapFunc {
+func processPermissions(currentUser string, diags *diag.Diagnostics, declarations map[string]map[string][]bundle.PermissionDeclaration) dyn.MapFunc {
 	return func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 		// Extract resource type from path: resources.<resource_type>.<resource_name>.permissions
 		if len(p) != 4 || p[0].Key() != "resources" || p[3].Key() != "permissions" {
@@ -73,8 +74,18 @@ func processPermissions(currentUser string, diags *diag.Diagnostics) dyn.MapFunc
 			return v, err
 		}
 
-		v, entryDiags := useMaximumLevel(p, v)
+		v, duplicates, entryDiags := useMaximumLevel(p, v)
 		*diags = diags.Extend(entryDiags)
+		// A later run, such as the one after Python mutators, sees the entries an earlier run
+		// merged as one, so it only adds principals and keeps what the earlier run recorded.
+		if len(duplicates) > 0 {
+			resourceKey := "resources." + resourceType + "." + p[2].Key()
+			if declarations[resourceKey] == nil {
+				declarations[resourceKey] = duplicates
+			} else {
+				maps.Copy(declarations[resourceKey], duplicates)
+			}
+		}
 		return v, nil
 	}
 }
@@ -139,8 +150,8 @@ func readPrincipal(v dyn.Value) (principal, field string, ignored []string) {
 	return field + ":" + value(field), field, ignored
 }
 
-// PermissionPrincipal returns the identity FixPermissions merges a permission's entries by, or
-// empty if the permission names no principal.
+// PermissionPrincipal returns the identity FixPermissions merges a permission's entries by, and
+// keys bundle.PermissionDeclarations by, or empty if the permission names no principal.
 func PermissionPrincipal(v dyn.Value) string {
 	principal, _, _ := readPrincipal(v)
 	return principal
@@ -198,12 +209,14 @@ func ensureCurrentUserMgmtPermissions(permissions dyn.Value, currentUser, resour
 
 // useMaximumLevel keeps one entry per principal, with its highest level. It drops entries
 // without a level or a principal and keeps one principal of an entry that names several,
-// warning about each so that what the user wrote doesn't disappear without a trace.
-func useMaximumLevel(path dyn.Path, permissions dyn.Value) (dyn.Value, diag.Diagnostics) {
+// warning about each so that what the user wrote doesn't disappear without a trace. It also
+// returns the declarations of each principal the config declares more than once.
+func useMaximumLevel(path dyn.Path, permissions dyn.Value) (dyn.Value, map[string][]bundle.PermissionDeclaration, diag.Diagnostics) {
 	permissionArray, ok := permissions.AsSequence()
 	if !ok {
-		return permissions, nil
+		return permissions, nil, nil
 	}
+	declared := make(map[string][]bundle.PermissionDeclaration)
 
 	levelPerPrincipal := make(map[string]string)
 	maxPermission := make(map[string]dyn.Value)
@@ -231,6 +244,10 @@ func useMaximumLevel(path dyn.Path, permissions dyn.Value) (dyn.Value, diag.Diag
 		if len(ignored) > 0 {
 			detail := fmt.Sprintf("Only %s is used; %s ignored. %s", field, strings.Join(ignored, ", "), onePrincipalPerEntry)
 			diags = diags.Extend(ignoredEntryWarning(path, i, permission, severalPrincipalsSummary, detail))
+		}
+		// Entries without a location were added by mutators, not declared.
+		if location := permission.Location(); location.File != "" {
+			declared[principal] = append(declared[principal], bundle.PermissionDeclaration{Location: location, Level: level})
 		}
 		_, ok = maxPermission[principal]
 		if !ok {
@@ -260,7 +277,8 @@ func useMaximumLevel(path dyn.Path, permissions dyn.Value) (dyn.Value, diag.Diag
 		newPermissions = append(newPermissions, permission)
 	}
 
-	return dyn.V(newPermissions), diags
+	maps.DeleteFunc(declared, func(_ string, d []bundle.PermissionDeclaration) bool { return len(d) < 2 })
+	return dyn.V(newPermissions), declared, diags
 }
 
 // ignoredEntryWarning reports what FixPermissions ignores in the entry at path[i]. Entries
@@ -314,6 +332,9 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 	currentUser := b.Config.Workspace.CurrentUser.UserName
 
 	var diags diag.Diagnostics
+	if b.PermissionDeclarations == nil {
+		b.PermissionDeclarations = make(map[string]map[string][]bundle.PermissionDeclaration)
+	}
 	err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
 		// Use MapByPattern to directly process permissions arrays
 		return dyn.MapByPattern(v, dyn.NewPattern(
@@ -321,7 +342,7 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 			dyn.AnyKey(),
 			dyn.AnyKey(),
 			dyn.Key("permissions"),
-		), processPermissions(currentUser, &diags))
+		), processPermissions(currentUser, &diags, b.PermissionDeclarations))
 	})
 
 	// Report resources in path order, independent of the order they are visited in; the

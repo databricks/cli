@@ -182,11 +182,7 @@ func declaredPrincipals(b *bundle.Bundle, resourceKey string) map[string]string 
 // when the resource declares that principal more than once, or "" when it can be written.
 // FixPermissions merges the declarations into the one with the highest level, and only that one
 // is written to, so a removal or a lower level would be undone by the others on the next deploy.
-// The declarations are read from the files, since FixPermissions drops all but one.
-func duplicateDeclarationsReason(b *bundle.Bundle, blocks *blockResolver, resourceKey, fieldPath string, change *ConfigChangeDesc) string {
-	if blocks == nil {
-		return ""
-	}
+func duplicateDeclarationsReason(b *bundle.Bundle, resourceKey, fieldPath string, change *ConfigChangeDesc) string {
 	node, err := structpath.ParsePath(fieldPath)
 	if err != nil {
 		return ""
@@ -203,51 +199,44 @@ func duplicateDeclarationsReason(b *bundle.Bundle, blocks *blockResolver, resour
 		return ""
 	}
 	principal := resourcemutator.PermissionPrincipal(dyn.V(map[string]dyn.Value{key: dyn.V(value)}))
-	if principal == "" {
-		return ""
-	}
-	newLevel := ""
-	if len(nodes) == 3 && change.Operation != OperationRemove {
-		if field, ok := nodes[2].StringKey(); ok && field == "level" {
-			newLevel, _ = change.Value.(string)
-		}
-	}
-
-	permissionsPath, err := structpath.ParsePattern(resourceKeyPath(resourceKey).String() + ".permissions")
-	if err != nil {
-		return ""
-	}
-
-	var declarations []string
-	outranking := 0
-	for _, block := range blocks.sortedBlocks() {
-		permissions, _ := preResolvedValueAt(blocks.blocks[block], blocks.candidatePath(block, permissionsPath))
-		sequence, _ := permissions.AsSequence()
-		for _, permission := range sequence {
-			// FixPermissions drops an entry without a level, so it grants nothing.
-			level, _ := permission.Get("level").AsString()
-			if level == "" || resourcemutator.PermissionPrincipal(permission) != principal {
-				continue
-			}
-			location := permission.Location()
-			if rel, err := filepath.Rel(b.BundleRootPath, location.File); err == nil {
-				location.File = rel
-			}
-			declarations = append(declarations, location.String())
-			if newLevel == "" || resources.CompareLevels(level, newLevel) > 0 {
-				outranking++
-			}
-		}
-	}
+	declarations := b.PermissionDeclarations[resourceKey][principal]
 	if len(declarations) < 2 {
 		return ""
 	}
+
+	newLevel := ""
+	if change.Operation != OperationRemove {
+		if len(nodes) == 3 {
+			if field, ok := nodes[2].StringKey(); ok && field == "level" {
+				newLevel, _ = change.Value.(string)
+			}
+		} else if entry, ok := change.Value.(map[string]any); ok {
+			newLevel, _ = entry["level"].(string)
+		}
+	}
 	// The level is written to the declaration with the highest one, so it takes effect unless
 	// another declaration also outranks it.
-	if newLevel != "" && outranking <= 1 {
-		return ""
+	if newLevel != "" {
+		outranking := 0
+		for _, d := range declarations {
+			if resources.CompareLevels(d.Level, newLevel) > 0 {
+				outranking++
+			}
+		}
+		if outranking <= 1 {
+			return ""
+		}
 	}
-	return fmt.Sprintf("the principal is declared %d times in permissions (%s); keep one declaration", len(declarations), strings.Join(declarations, ", "))
+
+	locations := make([]string, 0, len(declarations))
+	for _, d := range declarations {
+		location := d.Location
+		if rel, err := filepath.Rel(b.BundleRootPath, location.File); err == nil {
+			location.File = rel
+		}
+		locations = append(locations, location.String())
+	}
+	return fmt.Sprintf("the principal is declared %d times in permissions (%s); keep one declaration", len(declarations), strings.Join(locations, ", "))
 }
 
 func (c Changes) set(resourceKey, fieldPath string, change *ConfigChangeDesc) {

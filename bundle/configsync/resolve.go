@@ -281,6 +281,14 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			return cmp.Compare(a, b)
 		})
 
+		// Decided before rename matching, so a principal that replaces a skipped one is added.
+		for _, fieldPath := range fieldPaths {
+			if reason := duplicateDeclarationsReason(b, resourceKey, fieldPath, resourceChanges[fieldPath]); reason != "" {
+				leaveUnapplied(ctx, resourceChanges[fieldPath], resourcePath.String()+"."+fieldPath, reason)
+				skipped++
+			}
+		}
+
 		// A key change on a keyed element arrives as a remove of the old key plus an
 		// add of the new one, with nothing linking them. Pairing them back up lets a
 		// rename be written as a key rewrite in every block that defines the element,
@@ -337,6 +345,10 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			}
 			fieldPath, configChange := p.fieldPath, p.change
 			fullPath := resourcePath.String() + "." + fieldPath
+			// Left unapplied before rename matching, which would otherwise pair it with an add.
+			if configChange.Operation == OperationSkip {
+				continue
+			}
 
 			if configChange.dropsConfigOnlyFields {
 				leaveUnapplied(ctx, configChange, fullPath, errConfigOnlyFields.Error())
@@ -345,11 +357,6 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			}
 			if configChange.holdsRebuiltLibrary {
 				leaveUnapplied(ctx, configChange, fullPath, rebuiltLibraryReason)
-				skipped++
-				continue
-			}
-			if reason := duplicateDeclarationsReason(b, blocks, resourceKey, fieldPath, configChange); reason != "" {
-				leaveUnapplied(ctx, configChange, fullPath, reason)
 				skipped++
 				continue
 			}
