@@ -338,6 +338,13 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			fieldPath, configChange := p.fieldPath, p.change
 			fullPath := resourcePath.String() + "." + fieldPath
 
+			// Already reported as unapplied by ExtractChanges, e.g. a permissions change
+			// that several entries of the config resolve to; it has no location to write to.
+			if configChange.Operation == OperationSkip {
+				skipped++
+				continue
+			}
+
 			if configChange.dropsConfigOnlyFields {
 				leaveUnapplied(ctx, configChange, fullPath, errConfigOnlyFields.Error())
 				skipped++
@@ -666,10 +673,12 @@ func isInheritedRunAsPath(resourceKey, fieldPath string) bool {
 
 // leavesRemoteEditUnapplied reports whether a change left unapplied loses a remote edit that
 // ExtractChanges does not already report as config-only fields. A skipped change under a path
-// whose removal was written is deleted with its ancestor, so it does not count.
+// whose removal was written is deleted with its ancestor, so it does not count, and one whose
+// resource ExtractChanges already reports by reason, such as an ambiguous permissions change,
+// does not either.
 func leavesRemoteEditUnapplied(changes ResourceChanges, removedPaths []*structpath.PathNode) bool {
 	for fieldPath, change := range changes {
-		if change.Operation != OperationSkip || change.dropsConfigOnlyFields || change.remoteUnchanged {
+		if change.Operation != OperationSkip || change.dropsConfigOnlyFields || change.remoteUnchanged || change.Reason == ambiguousPermissionsReason {
 			continue
 		}
 		if hasAncestor(fieldPath, removedPaths) {

@@ -1,0 +1,39 @@
+cleanup() {
+    $CLI bundle deployment unbind sp1 >/dev/null 2>&1 || true
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+    $CLI service-principals-v2 delete "$SP_ID" >/dev/null 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+SP_ID=$($CLI service-principals-v2 create --json '{"displayName":"bound-deployer","applicationId":"aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"}' | jq -r .id)
+add_repl "$SP_ID" SP_ID
+
+trace $CLI bundle deployment bind sp1 "$SP_ID" --auto-approve
+trace $CLI bundle deploy
+JOB_ID=$(read_id.py job1)
+trace print_requests.py //permissions/jobs | contains.py 'IS_OWNER' '!CAN_MANAGE'
+trace print_state.py --no-dms | jq -c '.state["resources.service_principals.sp1.permissions"].state'
+title "The bound deployer has a clean plan after deploy"
+trace $CLI bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'
+title "The bound deployer has a clean plan after redeploy"
+trace $CLI bundle deploy
+trace $CLI bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'
+
+title "Adding a pending principal does not revoke the deployer's role"
+update_file.py databricks.yml '#ADD_SP2#' ''
+trace $CLI bundle plan | contains.py 'create service_principals.sp2' '!can_manage: true' '!CAN_MANAGE'
+trace $CLI bundle plan -o json > .databricks/pending.plan.json
+trace jq -c '.plan["resources.service_principals.sp1.permissions"].changes | keys' .databricks/pending.plan.json | contains.py 'principal=' '!can_manage'
+trace jq -c '.plan["resources.jobs.job1.permissions"].changes | keys' .databricks/pending.plan.json | contains.py 'service_principal_name=' '!level'
+trace $CLI bundle deploy --plan .databricks/pending.plan.json
+trace $CLI bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'
+
+title "Top-level permissions grant the bound deployer ownership"
+update_file.py databricks.yml '#ADD_TOP#' ''
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy
+JOB2_ID=$(read_id.py job2)
+trace print_requests.py //permissions/jobs | contains.py 'IS_OWNER' '!CAN_MANAGE'
+trace $CLI bundle deploy
+trace $CLI bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'

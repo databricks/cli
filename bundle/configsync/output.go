@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/atomicfile"
@@ -36,24 +37,27 @@ const (
 )
 
 const (
-	SkipReasonClusterPolicyNotFound         = "cluster_policy_not_found"
-	SkipReasonClusterPolicyPermissionDenied = "cluster_policy_permission_denied"
-	SkipReasonClusterPolicyReadFailed       = "cluster_policy_read_failed"
-	SkipReasonPermissionsPermissionDenied   = "permissions_permission_denied"
-	SkipReasonPermissionsReadFailed         = "permissions_read_failed"
-	SkipReasonConfigOnlyFields              = "config_only_fields"
-	SkipReasonUnappliedChanges              = "unapplied_changes"
-	SkipReasonResourceNotInConfig           = "resource_not_in_config"
+	SkipReasonClusterPolicyNotFound                = "cluster_policy_not_found"
+	SkipReasonClusterPolicyPermissionDenied        = "cluster_policy_permission_denied"
+	SkipReasonClusterPolicyReadFailed              = "cluster_policy_read_failed"
+	SkipReasonPermissionsPermissionDenied          = "permissions_permission_denied"
+	SkipReasonPermissionsReadFailed                = "permissions_read_failed"
+	SkipReasonServicePrincipalPermissionsNotMapped = "permissions_service_principal_not_mapped"
+	SkipReasonAmbiguousPermissions                 = "permissions_ambiguous"
+	SkipReasonConfigOnlyFields                     = "config_only_fields"
+	SkipReasonUnappliedChanges                     = "unapplied_changes"
+	SkipReasonResourceNotInConfig                  = "resource_not_in_config"
 )
 
 // SkippedChange identifies a resource left unchanged because its remote changes
 // could not be classified safely, whose remote permissions could not be read, or
 // with a change left unapplied, such as one that would drop fields only the config sets.
 type SkippedChange struct {
-	ResourceKey string `json:"resourceKey"`
-	Reason      string `json:"reason"`
-	PolicyID    string `json:"policyId,omitempty"`
-	Error       string `json:"error,omitempty"`
+	ResourceKey string   `json:"resourceKey"`
+	Reason      string   `json:"reason"`
+	PolicyID    string   `json:"policyId,omitempty"`
+	Error       string   `json:"error,omitempty"`
+	Entries     []string `json:"entries,omitempty"`
 }
 
 func (s SkippedChange) describe() string {
@@ -66,6 +70,10 @@ func (s SkippedChange) describe() string {
 		return fmt.Sprintf("Left the permissions of %s unchanged: no permission to read them.", s.ResourceKey)
 	case SkipReasonPermissionsReadFailed:
 		return fmt.Sprintf("Left the permissions of %s unchanged: they could not be read: %s", s.ResourceKey, s.Error)
+	case SkipReasonServicePrincipalPermissionsNotMapped:
+		return fmt.Sprintf("Left the permissions of %s unchanged: service principal role changes cannot be mapped to config entries.", s.ResourceKey)
+	case SkipReasonAmbiguousPermissions:
+		return fmt.Sprintf("Left entries of %s unchanged: %s: %s. Edit these entries by hand.", s.ResourceKey, ambiguousPermissionsReason, strings.Join(s.Entries, ", "))
 	case SkipReasonConfigOnlyFields:
 		return fmt.Sprintf("Left some changes to %s unapplied: replacing them as a whole would drop fields only the config sets.", s.ResourceKey)
 	case SkipReasonUnappliedChanges:

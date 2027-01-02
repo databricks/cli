@@ -1,0 +1,140 @@
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json | \
+  jq "pick(.experimental.python, .resources)"
+{
+  "experimental": {
+    "python": {
+      "mutators": [
+        "mutators:update_service_principal"
+      ],
+      "resources": [
+        "resources:load_resources"
+      ]
+    }
+  },
+  "resources": {
+    "service_principals": {
+      "my_service_principal_1": {
+        "display_name": "my_service_principal_1 (updated)",
+        "entitlements": [
+          {
+            "value": "workspace-access"
+          }
+        ]
+      },
+      "my_service_principal_2": {
+        "display_name": "my_service_principal_2 (updated)",
+        "entitlements": [
+          {
+            "value": "allow-cluster-create"
+          }
+        ]
+      },
+      "my_service_principal_3": {
+        "display_name": "my_service_principal_3 (updated)",
+        "entitlements": []
+      }
+    }
+  }
+}
+
+=== An empty entitlement list suppresses workspace defaults
+
+>>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Bundle "my_project" path: /Workspace/Users/[USERNAME]/.bundle/my_project/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/my_project/default/files...
+Created service_principals.my_service_principal_1
+Created service_principals.my_service_principal_2
+Created service_principals.my_service_principal_3
+Files: 0 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //scim/v2/ServicePrincipals --method POST --sort
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "body": {
+    "displayName": "my_service_principal_1 (updated)",
+    "entitlements": [
+      {
+        "value": "workspace-access"
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "body": {
+    "displayName": "my_service_principal_2 (updated)",
+    "entitlements": [
+      {
+        "value": "allow-cluster-create"
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "body": {
+    "displayName": "my_service_principal_3 (updated)",
+    "entitlements": []
+  }
+}
+
+>>> [CLI] service-principals-v2 get "[MY_SERVICE_PRINCIPAL_3_ID]" | jq '[.entitlements[]?.value]'
+[]
+
+=== Grant entitlements outside the bundle
+
+>>> [CLI] service-principals-v2 patch "[MY_SERVICE_PRINCIPAL_3_ID]" --json '{"Operations":[{"op":"replace","path":"entitlements","value":[{"value":"allow-cluster-create"}]}],"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"]}'
+
+=== An explicit empty Python list clears the entitlements
+
+>>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/my_project/default/files...
+Updated service_principals.my_service_principal_3
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+
+>>> print_requests.py //scim/v2/ServicePrincipals --method PATCH
+{
+  "method": "PATCH",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[MY_SERVICE_PRINCIPAL_3_ID]",
+  "body": {
+    "Operations": [
+      {
+        "op": "replace",
+        "path": "displayName",
+        "value": "my_service_principal_3 (updated)"
+      },
+      {
+        "op": "replace",
+        "path": "entitlements",
+        "value": []
+      }
+    ],
+    "schemas": [
+      "urn:ietf:params:scim:api:messages:2.0:PatchOp"
+    ]
+  }
+}
+
+>>> [CLI] service-principals-v2 get "[MY_SERVICE_PRINCIPAL_3_ID]" | jq '[.entitlements[]?.value]'
+[]
+
+>>> uv run [UV_ARGS] -q [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.service_principals.my_service_principal_1
+  delete resources.service_principals.my_service_principal_2
+  delete resources.service_principals.my_service_principal_3
+
+This action will result in the deletion of the following service principals, which are removed from the workspace, stop authenticating, and fail every job or other resource that runs as them:
+  delete resources.service_principals.my_service_principal_1
+  delete resources.service_principals.my_service_principal_2
+  delete resources.service_principals.my_service_principal_3
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/my_project/default
+
+Destroy: 3 deleted

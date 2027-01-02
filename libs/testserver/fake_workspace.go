@@ -72,10 +72,14 @@ const (
 	// (not yet visible), and a deleted synced table stays in DELETING instead of
 	// disappearing (so the direct engine's post-delete poll has a teardown to wait out).
 	EventualConsistencyTokenPrefix = "dbapi3"
-	UserID                         = "1000012345"
-	TestDefaultClusterId           = "0123-456789-cluster0"
-	TestDefaultWarehouseId         = "8ec9edc1-db0c-40df-af8d-7580020fe61e"
-	TestDefaultInstancePoolId      = "0123-456789-pool0"
+	// IdentityFederatedTokenPrefix identifies workspaces that simulate identity-federated
+	// ones: a service principal rename through the workspace SCIM endpoint is accepted
+	// but not applied, since display names are managed at the account level.
+	IdentityFederatedTokenPrefix = "dbapi7"
+	UserID                       = "1000012345"
+	TestDefaultClusterId         = "0123-456789-cluster0"
+	TestDefaultWarehouseId       = "8ec9edc1-db0c-40df-af8d-7580020fe61e"
+	TestDefaultInstancePoolId    = "0123-456789-pool0"
 )
 
 var TestUser = iam.User{
@@ -346,6 +350,9 @@ type FakeWorkspace struct {
 	ComputePolicies       map[string]compute.ComputePolicy
 	ServerlessComputes    []compute.ServerlessCompute
 	ClusterPolicies       map[string]compute.Policy
+	deletedPrincipalApps  map[string]bool
+	spCreators            map[string]string
+	ruleSets              map[string]iam.RuleSetResponse
 	Catalogs              map[string]catalog.CatalogInfo
 	Connections           map[string]catalog.ConnectionInfo
 	ExternalLocations     map[string]catalog.ExternalLocationInfo
@@ -1118,8 +1125,11 @@ func newFakeWorkspace(url, token string, ids idSource) *FakeWorkspace {
 				SingleUserName:   TestUser.UserName,
 			},
 		},
-		InstancePools:    map[string]compute.GetInstancePool{},
-		ClusterLibraries: map[string][]compute.Library{},
+		InstancePools:        map[string]compute.GetInstancePool{},
+		deletedPrincipalApps: map[string]bool{},
+		spCreators:           map[string]string{},
+		ruleSets:             map[string]iam.RuleSetResponse{},
+		ClusterLibraries:     map[string][]compute.Library{},
 		ClusterPolicies: map[string]compute.Policy{
 			// Seeded so the stateful list keeps backing the variable-lookup tests
 			// (e.g. acceptance/bundle/variables/env_overrides resolves these by name).

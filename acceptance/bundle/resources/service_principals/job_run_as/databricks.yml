@@ -1,0 +1,35 @@
+bundle:
+  name: test-service-principal-run-as
+
+run_as:
+  service_principal_name: ${resources.service_principals.sp1.application_id}
+
+permissions:
+  - user_name: ${workspace.current_user.userName}
+    level: CAN_MANAGE
+  - service_principal_name: ${resources.service_principals.sp1.application_id}
+    level: CAN_VIEW
+
+resources:
+  #ADD_JOBS#jobs:
+  #ADD_JOBS#  job_top_level_run_as:
+  #ADD_JOBS#    name: job-top-level-run-as
+  #ADD_JOBS#    tasks:
+  #ADD_JOBS#      - task_key: t1
+  #ADD_JOBS#        existing_cluster_id: "0717-132531-5opeqon1"
+  #ADD_JOBS#        spark_python_task:
+  #ADD_JOBS#          python_file: ./hello.py
+  #ADD_JOBS#  job_own_run_as:
+  #ADD_JOBS#    name: job-own-run-as
+  #ADD_JOBS#    tags:
+  #ADD_JOBS#      service_principal_id: ${resources.service_principals.sp1.id}
+  #ADD_JOBS#    run_as:
+  #ADD_JOBS#      service_principal_name: ${resources.service_principals.sp1.application_id}
+  #ADD_JOBS#    tasks:
+  #ADD_JOBS#      - task_key: t1
+  #ADD_JOBS#        existing_cluster_id: "0717-132531-5opeqon1"
+  #ADD_JOBS#        spark_python_task:
+  #ADD_JOBS#          python_file: ./hello.py
+  service_principals:
+    sp1:
+      display_name: test-sp

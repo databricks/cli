@@ -1,0 +1,110 @@
+
+>>> [CLI] bundle deployment bind sp1 "[SP_ID]" --auto-approve
+Successfully bound service_principal with an id '[SP_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle deploy
+Bundle "test-bound-deployer-permissions" path: /Workspace/Users/[USERNAME]/.bundle/test-bound-deployer-permissions/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bound-deployer-permissions/default/files...
+Created jobs.job1
+Created jobs.job1.permissions
+Created service_principals.sp1.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //permissions/jobs | contains.py 'IS_OWNER' '!CAN_MANAGE'
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/jobs/[JOB1_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "IS_OWNER",
+        "service_principal_name": "[USERNAME]"
+      }
+    ]
+  }
+}
+
+>>> print_state.py --no-dms | jq -c '.state["resources.service_principals.sp1.permissions"].state'
+{"application_id":"[USERNAME]","__embed__":[{"principal":"servicePrincipals/[USERNAME]","can_use":true,"can_manage":true}]}
+
+=== The bound deployer has a clean plan after deploy
+
+>>> [CLI] bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
+
+=== The bound deployer has a clean plan after redeploy
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bound-deployer-permissions/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
+
+>>> [CLI] bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
+
+=== Adding a pending principal does not revoke the deployer's role
+
+>>> [CLI] bundle plan | contains.py 'create service_principals.sp2' '!can_manage: true' '!CAN_MANAGE'
+update jobs.job1.permissions
+  + [service_principal_name='${resources.service_principals.sp2.application_id}']:
+      + {level: "CAN_VIEW", service_principal_name: "${resources.service_principals.sp2.application_id}"}
+
+update service_principals.sp1.permissions
+  + [principal='servicePrincipals/${resources.service_principals.sp2.application_id}']:
+      + {can_manage: false, can_use: true, principal: "servicePrincipals/${resources.service_principals.sp2.application_id}"}
+
+create service_principals.sp2
+
+Plan: 1 to add, 2 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle plan -o json > .databricks/pending.plan.json
+
+>>> jq -c '.plan["resources.service_principals.sp1.permissions"].changes | keys' .databricks/pending.plan.json | contains.py 'principal=' '!can_manage'
+["[principal='servicePrincipals/${resources.service_principals.sp2.application_id}']"]
+
+>>> jq -c '.plan["resources.jobs.job1.permissions"].changes | keys' .databricks/pending.plan.json | contains.py 'service_principal_name=' '!level'
+["[service_principal_name='${resources.service_principals.sp2.application_id}']"]
+
+>>> [CLI] bundle deploy --plan .databricks/pending.plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bound-deployer-permissions/default/files...
+Created service_principals.sp2
+Updated jobs.job1.permissions
+Updated service_principals.sp1.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 2 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'
+Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
+
+=== Top-level permissions grant the bound deployer ownership
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bound-deployer-permissions/default/files...
+Created jobs.job2
+Created jobs.job2.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 5 unchanged
+
+>>> print_requests.py //permissions/jobs | contains.py 'IS_OWNER' '!CAN_MANAGE'
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/jobs/[JOB2_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "IS_OWNER",
+        "service_principal_name": "[USERNAME]"
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bound-deployer-permissions/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 7 unchanged
+
+>>> [CLI] bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'
+Plan: 0 to add, 0 to change, 0 to delete, 7 unchanged

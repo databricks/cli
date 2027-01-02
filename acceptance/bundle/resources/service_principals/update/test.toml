@@ -1,0 +1,8 @@
+Ignore = [
+    ".databricks",
+]
+
+# The last step covers a rename that an identity-federated workspace accepts but does
+# not apply, which fails the deploy's rename check. Without this, the workspace would
+# apply the rename and the deploy would succeed.
+Env.INJECT_IDENTITY_FEDERATED = "1"

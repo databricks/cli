@@ -132,7 +132,7 @@ func equalStruct(s1, s2 reflect.Value) bool {
 		zero2 := v2Field.IsZero()
 
 		if zero1 || zero2 {
-			if jsonTag.OmitEmpty() {
+			if jsonTag.OmitEmpty() || jsonTag.OmitZero() {
 				if zero1 {
 					if !slices.Contains(forced1, sf.Name) {
 						v1Field = reflect.ValueOf(nil)

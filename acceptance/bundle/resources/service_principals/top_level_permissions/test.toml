@@ -1,0 +1,10 @@
+Cloud = true
+
+# Cloud runs deploy as a service principal, so the auto-added CAN_MANAGE ACL
+# serializes as service_principal_name. Make the local deploy identity match.
+IsServicePrincipal = true
+
+Ignore = [
+    "databricks.yml",
+    ".databricks",
+]

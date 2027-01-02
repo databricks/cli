@@ -499,7 +499,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 
 		// Process all references in the resource using Refs map
 		// Refs maps path inside resource to references e.g. "${resources.jobs.foo.id} ${resources.jobs.foo.name}"
-		if !b.resolveReferences(ctx, resourceKey, entry, errorPrefix, true) {
+		if !b.resolveReferences(ctx, resourceKey, entry, adapter, errorPrefix, true) {
 			return false
 		}
 
@@ -578,6 +578,14 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		if err != nil {
 			logdiag.LogError(ctx, fmt.Errorf("%s: compacting local state: %w", errorPrefix, err))
 			return false
+		}
+		// Normalize a separate value for comparison so unresolved reference indexes remain valid.
+		if len(sv.Refs) > 0 && adapter.HasNormalizeResolvedState() {
+			localState, err = adapter.NormalizeResolvedState(localState, entry.DependsOn)
+			if err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: normalizing state for comparison: %w", errorPrefix, err))
+				return false
+			}
 		}
 		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			return adapter.DoRead(ctx, dbentry.ID)
@@ -2216,7 +2224,7 @@ func lookupID(entry *deployplan.PlanEntry, stateDB *dstate.DeploymentState, targ
 }
 
 // resolveReferences processes all references in entry.NewState.Refs.
-func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey string, entry *deployplan.PlanEntry, errorPrefix string, isPreDeploy bool) bool {
+func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey string, entry *deployplan.PlanEntry, adapter *dresources.Adapter, errorPrefix string, isPreDeploy bool) bool {
 	sv, ok := b.StateCache.Load(resourceKey)
 	if !ok {
 		logdiag.LogError(ctx, fmt.Errorf("%s: internal error: no cache entry found for %q", errorPrefix, resourceKey))
@@ -2231,6 +2239,16 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	if err != nil {
 		logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 		return false
+	}
+
+	// Slice indexes in unresolved references must remain stable until all refs are resolved.
+	if len(sv.Refs) == 0 && adapter.HasNormalizeResolvedState() {
+		sv.Value, err = adapter.NormalizeResolvedState(sv.Value, entry.DependsOn)
+		if err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("%s: normalizing state: %w", errorPrefix, err))
+			return false
+		}
+		resolved = true
 	}
 
 	// Sync resolved values back to StructVarJSON for serialization. Only planning serializes: after
@@ -2468,7 +2486,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		refs := state.Refs
 
 		var dependsOn []deployplan.DependsOnEntry
-		for _, reference := range refs {
+		for fieldPath, reference := range refs {
 			ref, ok := dynvar.NewRef(dyn.V(reference))
 			if !ok {
 				continue
@@ -2497,6 +2515,18 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 						Node:  targetNode,
 						Label: fullRef,
 					})
+				}
+				nodeType := config.GetResourceTypeFromKey(node)
+				if !strings.HasSuffix(nodeType, ".permissions") && nodeType != "service_principals" {
+					// Only a resource that runs as the principal waits for its role grants;
+					// a reference elsewhere in its config does not, and ordering one would
+					// make a cycle when the principal's own permissions reference it back.
+					if _, isPrincipal := resources.ServicePrincipalApplicationIDReference(fullRef); isPrincipal && isRunAsField(fieldPath) {
+						dep := deployplan.DependsOnEntry{Node: targetNode + ".permissions", Label: servicePrincipalPermissionsDependencyLabel}
+						if !slices.Contains(dependsOn, dep) {
+							dependsOn = append(dependsOn, dep)
+						}
+					}
 				}
 			}
 		}
@@ -2554,7 +2584,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 	// (e.g. skipped as empty) needs no ordering.
 	for _, entry := range p.Plan {
 		entry.DependsOn = slices.DeleteFunc(entry.DependsOn, func(dep deployplan.DependsOnEntry) bool {
-			return dep.Label == lifecycleDependsOnLabel && p.Plan[dep.Node] == nil
+			return (dep.Label == lifecycleDependsOnLabel || dep.Label == servicePrincipalPermissionsDependencyLabel) && p.Plan[dep.Node] == nil
 		})
 	}
 
@@ -2645,6 +2675,15 @@ func walkReferences(root dyn.Value, node string, stateType reflect.Type, fn func
 	return nil
 }
 
+// isRunAsField reports whether the field path sets the principal that the resource runs
+// as: such a resource needs the principal's role grants before it runs, which the
+// dependency on the principal's permissions node orders. Alerts' deprecated
+// run_as_user_name also names the principal and requires its User role.
+func isRunAsField(fieldPath string) bool {
+	first, _, _ := strings.Cut(fieldPath, ".")
+	return first == "run_as" || first == "run_as_user_name"
+}
+
 // dynPathToStructPath converts a dyn.Path to a structpath.PathNode.
 func dynPathToStructPath(p dyn.Path) *structpath.PathNode {
 	var node *structpath.PathNode
@@ -2672,12 +2711,15 @@ func (b *DeploymentBundle) getAdapterForKey(resourceKey string) (*dresources.Ada
 	return adapter, nil
 }
 
-const lifecycleDependsOnLabel = "depends_on"
+const (
+	lifecycleDependsOnLabel                    = "depends_on"
+	servicePrincipalPermissionsDependencyLabel = "service_principal_permissions"
+)
 
 // isReferenceEdge reports whether a dependency edge represents a reference to the target, rather
 // than only an ordering dependency: only a reference needs the target's remote state.
 func isReferenceEdge(label string) bool {
-	return label != lifecycleDependsOnLabel && label != clusterPolicyGate
+	return label != lifecycleDependsOnLabel && label != servicePrincipalPermissionsDependencyLabel && label != clusterPolicyGate
 }
 
 // LifecycleDependsOn returns the edges declared in lifecycle.depends_on of a resource,

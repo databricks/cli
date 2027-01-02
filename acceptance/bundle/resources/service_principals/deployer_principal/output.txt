@@ -1,0 +1,39 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-sp-deployer-permissions" path: /Workspace/Users/[USERNAME]/.bundle/test-sp-deployer-permissions/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sp-deployer-permissions/default/files...
+Created jobs.job1
+Created jobs.job1.permissions
+Created service_principals.sp1
+Created service_principals.sp1.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //permissions/jobs | contains.py 'IS_OWNER' '!CAN_MANAGE'
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/jobs/[JOB1_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "IS_OWNER",
+        "service_principal_name": "[USERNAME]"
+      }
+    ]
+  }
+}
+
+=== Plan shows no changes after the deploy
+
+>>> [CLI] bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
+
+=== Remove the application ID pin
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sp-deployer-permissions/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
+
+>>> [CLI] bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged

@@ -5,8 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
+	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structvar"
@@ -67,6 +71,73 @@ type PermissionsState struct {
 	ObjectID string `json:"object_id"`
 	// By convention, EmbedSlice fields should have __embed__ json tag, see permissions.go for details
 	EmbeddedSlice []StatePermission `json:"__embed__,omitempty"`
+}
+
+// NormalizeResolvedState merges grants after bundle principal references resolve.
+func (*ResourcePermissions) NormalizeResolvedState(s *PermissionsState, dependencies []deployplan.DependsOnEntry) *PermissionsState {
+	// Limit this pass to bundle principal references to preserve other permissions' behavior.
+	for _, dependency := range dependencies {
+		if _, ok := resources.ServicePrincipalApplicationIDReference(dependency.Label); ok {
+			result := *s
+			result.EmbeddedSlice = slices.Clone(s.EmbeddedSlice)
+			for i := range result.EmbeddedSlice {
+				p := &result.EmbeddedSlice[i]
+				p.UserName, p.ServicePrincipalName = iamutil.NormalizePrincipal(p.UserName, p.ServicePrincipalName)
+			}
+			result.EmbeddedSlice = mergeGrantsByPrincipal(result.EmbeddedSlice, permissionKey, mergeStatePermission)
+			return &result
+		}
+	}
+	return s
+}
+
+func mergeStatePermission(a, b StatePermission) StatePermission {
+	a.Level = iam.PermissionLevel(resources.GetMaxLevel(string(a.Level), string(b.Level)))
+	return a
+}
+
+// MergePermissionsByPrincipal merges duplicate principals at their highest declared permission level.
+func MergePermissionsByPrincipal(permissions []resources.Permission) []resources.Permission {
+	grants := make([]StatePermission, len(permissions))
+	for i, permission := range permissions {
+		userName, servicePrincipalName := iamutil.NormalizePrincipal(permission.UserName, permission.ServicePrincipalName)
+		grants[i] = StatePermission{
+			Level:                permission.Level,
+			UserName:             userName,
+			ServicePrincipalName: servicePrincipalName,
+			GroupName:            permission.GroupName,
+		}
+	}
+	grants = mergeGrantsByPrincipal(grants, permissionKey, mergeStatePermission)
+	result := make([]resources.Permission, len(grants))
+	for i, grant := range grants {
+		result[i] = resources.Permission{
+			Level:                grant.Level,
+			UserName:             grant.UserName,
+			ServicePrincipalName: grant.ServicePrincipalName,
+			GroupName:            grant.GroupName,
+		}
+	}
+	return result
+}
+
+func mergeGrantsByPrincipal[T any](grants []T, key func(T) (string, string), merge func(T, T) T) []T {
+	if len(grants) == 0 {
+		return grants
+	}
+	indexes := make(map[[2]string]int, len(grants))
+	merged := make([]T, 0, len(grants))
+	for _, grant := range grants {
+		kind, principal := key(grant)
+		identity := [2]string{kind, principal}
+		if i, ok := indexes[identity]; ok && kind != "" && principal != "" && !dynvar.ContainsVariableReference(principal) {
+			merged[i] = merge(merged[i], grant)
+		} else {
+			indexes[identity] = len(merged)
+			merged = append(merged, grant)
+		}
+	}
+	return merged
 }
 
 // permissionIDFields maps resource types that use a non-standard ID field for

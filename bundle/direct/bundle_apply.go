@@ -177,7 +177,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		// We don't keep NewState around for 'skip' nodes
 
 		if action != deployplan.Skip {
-			if !b.resolveReferences(ctx, resourceKey, entry, errorPrefix, false) {
+			if !b.resolveReferences(ctx, resourceKey, entry, adapter, errorPrefix, false) {
 				return false
 			}
 
@@ -282,8 +282,9 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 	}
 }
 
-// hasReferringDependents reports whether a node refers to key, rather than only ordering after it through
-// lifecycle.depends_on or a cluster spec naming a bundle policy by its literal ID.
+// hasReferringDependents reports whether a node refers to key, rather than only ordering after it
+// through lifecycle.depends_on, a principal's role grants or a cluster spec naming a bundle policy by
+// its literal ID.
 func hasReferringDependents(g *dagrun.Graph, key string) bool {
 	for _, edge := range g.Adj[key] {
 		if isReferenceEdge(edge.Label) {

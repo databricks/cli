@@ -228,6 +228,7 @@ var CloudSkipped = map[string]string{
 	"postgres_roles":         "no sweeper yet",
 	"postgres_synced_tables": "no sweeper yet",
 	"quality_monitors":       "no sweeper yet",
+	"service_principals":     "no sweeper yet",
 	"synced_database_tables": "no sweeper yet",
 }
 

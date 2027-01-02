@@ -1,0 +1,3 @@
+Cloud = false
+Env.DATABRICKS_ACCOUNT_ID = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
+Env.DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC = "true"

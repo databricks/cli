@@ -60,6 +60,11 @@ The conversation history attached to a deleted agent is permanently lost:`
 	deleteOrRecreateZeroOpsAgentMessage = `
 This action will result in the deletion or recreation of the following ZeroOps agents.
 A deleted agent and the insights it has produced are permanently lost:`
+	deleteOrRecreateServicePrincipalMessage = `
+This action will result in the deletion or recreation of the following service principals.
+A service principal removed from the workspace stops authenticating, and every job, pipeline or
+other resource that runs as it fails. A recreated service principal also loses the group
+memberships, roles and entitlements given to it outside the bundle, and gets a new application ID:`
 
 	deleteOrRecreateMaterializationSetMessage = `
 This action will result in the deletion or recreation of the following materialization sets.
@@ -127,6 +132,8 @@ For Direct Access indexes, all upserted vectors are permanently lost:`
 
 	deleteGenieSpaceMessage = `This action will result in the deletion of the following Genie spaces.
 The conversation history attached to them is permanently lost:`
+
+	deleteServicePrincipalMessage = `This action will result in the deletion of the following service principals, which are removed from the workspace, stop authenticating, and fail every job or other resource that runs as them:`
 
 	deleteGenieAgentMessage = `This action will result in the deletion of the following Genie agents.
 The conversation history attached to them is permanently lost:`

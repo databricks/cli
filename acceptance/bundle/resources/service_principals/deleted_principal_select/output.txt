@@ -1,0 +1,29 @@
+
+=== Deploy the principal and grant it the bundle folder
+
+>>> [CLI] bundle deploy
+Bundle "test-deleted-principal-select" path: /Workspace/Users/[USERNAME]/.bundle/test-deleted-principal-select/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-deleted-principal-select/default/files...
+Created cluster_policies.other
+Created service_principals.sp1
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> folder_acls
+[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"}]
+[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"},{"permission_level":"CAN_READ","service_principal_name":"[APP_ID]"}]
+
+=== Delete the principal outside the bundle
+
+>>> [CLI] service-principals-v2 delete "[SP1_ID]"
+
+=== A deploy that leaves the principal out keeps it out of the folder ACL
+
+>>> [CLI] bundle deploy --select cluster_policies.other
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-deleted-principal-select/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 not selected
+
+>>> folder_acls
+[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"},{"permission_level":"CAN_READ","service_principal_name":"[APP_ID]"}]
+[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"}]

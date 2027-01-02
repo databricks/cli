@@ -1,0 +1,8 @@
+Cloud = false
+RecordRequests = true
+
+# Deployment history does not support service principal resource keys yet.
+EnvMatrix.DMS = ["false"]
+
+# service_principals are only supported in the current version of the wheel
+EnvMatrix.PYDAB_VERSION = ["current"]

@@ -1,0 +1,13 @@
+title "Deploy the principal and grant it the bundle folder"
+trace $CLI bundle deploy
+SP_ID=$(read_id.py sp1)
+APP_ID=$($CLI service-principals-v2 get "$SP_ID" | jq -r .applicationId)
+add_repl "$APP_ID" APP_ID
+trace folder_acls
+
+title "Delete the principal outside the bundle"
+trace $CLI service-principals-v2 delete "$SP_ID"
+
+title "A deploy that leaves the principal out keeps it out of the folder ACL"
+trace $CLI bundle deploy --select cluster_policies.other
+trace folder_acls

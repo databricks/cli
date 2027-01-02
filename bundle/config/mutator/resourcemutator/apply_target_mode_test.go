@@ -194,6 +194,9 @@ func mockBundle(mode config.Mode) *bundle.Bundle {
 				ClusterPolicies: map[string]*resources.ClusterPolicy{
 					"cluster_policy1": {CreatePolicy: compute.CreatePolicy{Name: "cluster_policy1"}},
 				},
+				ServicePrincipals: map[string]*resources.ServicePrincipal{
+					"sp1": {ServicePrincipalConfig: resources.ServicePrincipalConfig{DisplayName: "sp1"}},
+				},
 				Dashboards: map[string]*resources.Dashboard{
 					"dashboard1": {
 						DashboardConfig: resources.DashboardConfig{
@@ -489,6 +492,8 @@ func TestProcessTargetModeDevelopment(t *testing.T) {
 	// ZeroOps Agent 2: explicitly unpaused - should remain unpaused
 	assert.Equal(t, "[dev lennart] zeroopsagent2", b.Config.Resources.ZeroOpsAgents["zeroopsagent2"].DisplayName)
 	assert.Equal(t, zeroops.ZeroOpsAgentPauseStatusUnpaused, b.Config.Resources.ZeroOpsAgents["zeroopsagent2"].PauseStatus)
+	// Service principals
+	assert.Equal(t, "[dev lennart] sp1", b.Config.Resources.ServicePrincipals["sp1"].DisplayName)
 
 	// Alert 1: has schedule without pause status set - should be paused
 	assert.Equal(t, "[dev lennart] alert1", b.Config.Resources.Alerts["alert1"].DisplayName)

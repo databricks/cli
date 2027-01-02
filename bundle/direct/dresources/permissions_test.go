@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -82,6 +83,37 @@ func TestPrepareInputConfigPassthrough(t *testing.T) {
 
 	assert.Same(t, input, sv.Value)
 	assert.Nil(t, sv.Refs)
+	assert.False(t, adapter.HasNormalizeResolvedState())
+}
+
+func TestPermissionsNormalizeResolvedState(t *testing.T) {
+	grants := []StatePermission{
+		{Level: "CAN_MANAGE", ServicePrincipalName: "app-a"},
+		{Level: "CAN_VIEW", GroupName: "app-a"},
+		{Level: "IS_OWNER", ServicePrincipalName: "app-a"},
+		{Level: "IS_OWNER", ServicePrincipalName: "app-b"},
+		{Level: "CAN_MANAGE", ServicePrincipalName: "app-b"},
+		{Level: "CAN_MANAGE", UserName: "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"},
+		{Level: "IS_OWNER", ServicePrincipalName: "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"},
+	}
+	state := &PermissionsState{EmbeddedSlice: append([]StatePermission(nil), grants...)}
+	adapter, err := NewAdapter(SupportedResources["jobs.permissions"], "jobs.permissions", nil)
+	require.NoError(t, err)
+	require.True(t, adapter.HasNormalizeResolvedState())
+	unchanged, err := adapter.NormalizeResolvedState(state, []deployplan.DependsOnEntry{{Label: "${resources.jobs.job.id}"}})
+	require.NoError(t, err)
+	assert.Equal(t, grants, unchanged.(*PermissionsState).EmbeddedSlice)
+
+	result, err := adapter.NormalizeResolvedState(state, []deployplan.DependsOnEntry{{Label: "${resources.service_principals.sp.application_id}"}})
+	require.NoError(t, err)
+	normalized := result.(*PermissionsState)
+	assert.Equal(t, grants, state.EmbeddedSlice)
+	assert.Equal(t, []StatePermission{
+		{Level: "IS_OWNER", ServicePrincipalName: "app-a"},
+		{Level: "CAN_VIEW", GroupName: "app-a"},
+		{Level: "IS_OWNER", ServicePrincipalName: "app-b"},
+		{Level: "IS_OWNER", ServicePrincipalName: "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"},
+	}, normalized.EmbeddedSlice)
 }
 
 func TestPermissionsNormalizeServicePrincipalUserName(t *testing.T) {
@@ -102,4 +134,20 @@ func TestPermissionsNormalizeServicePrincipalUserName(t *testing.T) {
 	}
 	assert.Equal(t, want, got)
 	assert.Equal(t, principal, input[0].UserName)
+}
+
+func TestMergePermissionsByPrincipal(t *testing.T) {
+	const principal = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
+	got := MergePermissionsByPrincipal([]resources.Permission{
+		{Level: "CAN_VIEW", ServicePrincipalName: principal},
+		{Level: "CAN_MANAGE", GroupName: "team"},
+		{Level: "CAN_MANAGE", UserName: principal},
+		{Level: "CAN_VIEW", GroupName: "team"},
+		{Level: "CAN_VIEW", UserName: "alice@example.test"},
+	})
+	assert.Equal(t, []resources.Permission{
+		{Level: "CAN_MANAGE", ServicePrincipalName: principal},
+		{Level: "CAN_MANAGE", GroupName: "team"},
+		{Level: "CAN_VIEW", UserName: "alice@example.test"},
+	}, got)
 }

@@ -92,6 +92,15 @@ func staleOnceEnabled(testEnv []string) bool {
 	return v == "1"
 }
 
+// identityFederatedEnabled reports whether the testserver should simulate an
+// identity-federated workspace, which accepts a service principal rename through
+// the workspace SCIM endpoint without applying it. It is opt-in via
+// INJECT_IDENTITY_FEDERATED=1.
+func identityFederatedEnabled(testEnv []string) bool {
+	v, _ := lookupEnv(testEnv, "INJECT_IDENTITY_FEDERATED")
+	return v == "1"
+}
+
 func lookupEnv(testEnv []string, key string) (string, bool) {
 	prefix := key + "="
 	for _, kv := range testEnv {
@@ -162,6 +171,11 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 		// Use the eventual-consistency token so the testserver returns 404 on the
 		// first GET after a create, matching real cloud propagation delays.
 		token = testserver.EventualConsistencyTokenPrefix + tokenSuffix
+		testUser = testserver.TestUser
+	} else if identityFederatedEnabled(testEnv) {
+		// Use the identity-federated token so the testserver accepts but does not
+		// apply service principal renames, matching identity-federated workspaces.
+		token = testserver.IdentityFederatedTokenPrefix + tokenSuffix
 		testUser = testserver.TestUser
 	} else {
 		token = testserver.UserNameTokenPrefix + tokenSuffix

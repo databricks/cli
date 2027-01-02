@@ -1,0 +1,10 @@
+bundle:
+  name: test-service-principal
+
+resources:
+  service_principals:
+    sp1:
+      display_name: test-sp
+      #ADD_INACTIVE#active: false
+      entitlements:
+        - value: workspace-access

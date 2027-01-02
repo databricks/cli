@@ -1,0 +1,39 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+# Empty until the group is created, so a deploy that fails first leaves nothing to delete.
+GROUP_ID=""
+
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+    # The fake workspace does not serve group deletes, so only a cloud run removes the group.
+    if [ -n "$CLOUD_ENV" ] && [ -n "$GROUP_ID" ]; then
+        $CLI groups delete "$GROUP_ID" >/dev/null 2>&1 || true
+    fi
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+trace $CLI bundle deploy
+
+SP_ID=$(read_id.py sp1)
+GROUP_ID=$($CLI groups create --display-name "sp-group-$UNIQUE_NAME" | jq -r .id)
+add_repl "$GROUP_ID" GROUP_ID
+
+title "Add a group membership outside the bundle"
+trace $CLI service-principals-v2 patch "$SP_ID" --json '{"Operations":[{"op":"add","path":"groups","value":[{"value":"'"$GROUP_ID"'"}]}],"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"]}'
+
+# Identity-federated workspaces do not apply display name changes through the workspace SCIM endpoint.
+title "Update the principal's entitlements in the bundle"
+trace update_file.py databricks.yml "entitlements: [{value: workspace-access}]" "entitlements: [{value: workspace-access}, {value: allow-cluster-create}]"
+trace $CLI bundle deploy
+
+title "The group membership set outside the bundle is kept"
+# Only the test group is printed: a workspace may put a principal into groups of its own.
+trace $CLI service-principals-v2 get "$SP_ID" | jq --arg group "$GROUP_ID" '{displayName, entitlements: [.entitlements[]?.value] | sort, groups: [.groups[]?.value | select(. == $group)]}'
+
+
+title "Clear direct entitlements while keeping the group"
+trace update_file.py databricks.yml "entitlements: [{value: workspace-access}, {value: allow-cluster-create}]" "entitlements: []"
+trace $CLI bundle plan -o json > .databricks/clear.plan.json
+trace $CLI bundle deploy --plan .databricks/clear.plan.json
+trace $CLI service-principals-v2 get "$SP_ID" | jq --arg group "$GROUP_ID" '{displayName, entitlements: [.entitlements[]?.value] | sort, groups: [.groups[]?.value | select(. == $group)]}'
+trace $CLI bundle plan

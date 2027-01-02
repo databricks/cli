@@ -1,0 +1,5 @@
+# Service principals are managed by the direct deployment engine.
+Cloud = false
+
+# Deployment history does not accept the `service_principals.` resource-key prefix yet.
+EnvMatrix.DMS = ["false"]

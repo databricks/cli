@@ -493,6 +493,21 @@ func (s *FakeWorkspace) aclResponse(acl iam.AccessControlRequest) iam.AccessCont
 	return response
 }
 
+// deletedPrincipalResponse rejects a request that grants permissions to a deleted
+// service principal, which the API answers with 404 and the principal's name.
+func (s *FakeWorkspace) deletedPrincipalResponse(update permissionsUpdate) *Response {
+	for _, acl := range update.request.AccessControlList {
+		_, principal := iamutil.NormalizePrincipal(acl.UserName, acl.ServicePrincipalName)
+		if s.deletedPrincipalApps[principal] {
+			return &Response{StatusCode: 404, Body: map[string]string{
+				"error_code": "RESOURCE_DOES_NOT_EXIST",
+				"message":    fmt.Sprintf("Principal: %s does not exist", principal),
+			}}
+		}
+	}
+	return nil
+}
+
 // servicePrincipalDisplayName returns the display name of the service principal with the
 // given application ID: its app's service principal name, as dogfood shows it on a job
 // permission that a PUT or a PATCH sets (read 2026-12-18), or the application ID of one
@@ -523,6 +538,10 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 	requestObjectType := update.requestObjectType
 	responseObjectID := update.objectKey()
 	existingPermissions := s.permissions(update)
+
+	if errResponse := s.deletedPrincipalResponse(update); errResponse != nil {
+		return *errResponse
+	}
 
 	// Replace the ACL with the request's.
 	existingPermissions.AccessControlList = nil
@@ -620,9 +639,11 @@ func (s *FakeWorkspace) permissionsResponse(update permissionsUpdate, stored iam
 	if update.requestObjectType == "directories" {
 		if owner := s.directoryHomeOwner(update.objectId); owner != "" {
 			response.AccessControlList = slices.Clone(stored.AccessControlList)
+			user, sp := iamutil.NormalizePrincipal(owner, "")
 			upsertACL(&response, iam.AccessControlResponse{
-				UserName:       owner,
-				AllPermissions: []iam.Permission{{PermissionLevel: "CAN_MANAGE", Inherited: true}},
+				UserName:             user,
+				ServicePrincipalName: sp,
+				AllPermissions:       []iam.Permission{{PermissionLevel: "CAN_MANAGE", Inherited: true}},
 			})
 		}
 	}
@@ -692,6 +713,9 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 		return *errResponse
 	}
 	if errResponse := s.permissionsDenied(update.requestObjectType, update.objectId, req.Token); errResponse != nil {
+		return *errResponse
+	}
+	if errResponse := s.deletedPrincipalResponse(update); errResponse != nil {
 		return *errResponse
 	}
 	permissions := s.permissions(update)
