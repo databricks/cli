@@ -47,8 +47,9 @@ var providersByHost = map[string]gitwebhooks.GitProvider{
 // initFunc, if set, runs before the Git details are loaded.
 func loadBundle(cmd *cobra.Command, initFunc func(*bundle.Bundle)) (*bundle.Bundle, error) {
 	return utils.ProcessBundle(cmd, utils.ProcessOptions{
-		InitFunc:       initFunc,
-		SkipInitialize: true,
+		InitFunc:                 initFunc,
+		SkipInitialize:           true,
+		PostInitFuncIsValidation: true,
 		PostInitFunc: func(ctx context.Context, b *bundle.Bundle) error {
 			bundle.ApplySeqContext(ctx, b,
 				// LoadGitDetails falls back to the sync root outside a Git repository.

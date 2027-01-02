@@ -1,0 +1,44 @@
+bundle:
+  name: exit-code
+
+resources:
+  jobs:
+    foo:
+      name: foo
+
+targets:
+  default:
+    default: true
+  outage:
+    resources:
+      jobs:
+        foo:
+          name: foo-outage
+  rejected:
+    resources:
+      jobs:
+        foo:
+          name: foo-rejected
+  invalid-artifact:
+    workspace:
+      artifact_path: /Volumes/too-short
+  validation-outage:
+    workspace:
+      artifact_path: /Volumes/main/default/validation
+  mixed:
+    workspace:
+      artifact_path: /Volumes/main/default/validation
+    resources:
+      jobs:
+        foo:
+          name: foo-mixed
+          trigger:
+            table_update:
+              table_names:
+                - main.default.a
+                - main.default.b
+  broken:
+    resources:
+      jobs:
+        foo:
+          name: ${var.missing}

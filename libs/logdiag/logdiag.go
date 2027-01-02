@@ -37,6 +37,8 @@ type LogDiagData struct {
 	FirstErrorSummary  string
 	FirstErrorID       diag.ID
 	FirstErrorLocation diag.Location
+
+	errorCauses []error
 }
 
 // IsSetup returns whether InitContext() was already called.
@@ -86,6 +88,17 @@ func HasError(ctx context.Context) bool {
 	defer val.mu.Unlock()
 
 	return val.Errors > 0
+}
+
+// ErrorCauses returns the cause of each logged error diagnostic, in logging order.
+// A diagnostic logged without a cause (for example from diag.Errorf) contributes a
+// nil entry.
+func ErrorCauses(ctx context.Context) []error {
+	val := read(ctx)
+	val.mu.Lock()
+	defer val.mu.Unlock()
+
+	return slices.Clone(val.errorCauses)
 }
 
 func NumWarnings(ctx context.Context) int {
@@ -175,6 +188,7 @@ func LogDiag(ctx context.Context, d diag.Diagnostic) {
 	switch d.Severity {
 	case diag.Error:
 		val.Errors += 1
+		val.errorCauses = append(val.errorCauses, d.Cause)
 		if val.FirstErrorSummary == "" {
 			val.FirstErrorSummary = d.Summary
 			val.FirstErrorID = d.ID

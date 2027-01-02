@@ -6,4 +6,4 @@ Run this command from a directory that contains a bundle, or set the DATABRICKS_
 Alternatively, create a new bundle with 'databricks bundle init'.
 
 
-Exit code: 1
+Exit code: 2
