@@ -502,9 +502,14 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    - Does each new or changed test show the effect it claims? The output
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
-     about, not just a successful exit. For a test that pins a fix, read the
-     Regression test report comment on the PR first, and only that comment
-     (`gh pr view --comments` prints every review too):
+     about, not just a successful exit. A line echoed from a variable beside
+     the call, such as `echo "deleted $name"` after `$CLI ... delete $name`,
+     shows neither: it passes when the call exits 0 without removing the
+     resource (a failing call already stops the script under `bash -e`).
+     Ask for the command's own output or a fresh listing. For a test that
+     pins a fix, read the Regression test report comment on the PR first,
+     and only that comment (`gh pr view --comments` prints every review
+     too):
 
      ```bash
      gh api --paginate "repos/<owner>/<repo>/issues/<number>/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## Regression test report"))) | .body'
@@ -670,6 +675,13 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      inputs in the test script over committing opaque files.
    - Does the test reuse the repo's existing test helpers and scripts, and
      keep helpers that a planned follow-up will need again?
+   - Trace where each expected value comes from. Flag a value read from a
+     file, state, plan or variable that the code under test wrote in the
+     same run: the assertion then compares the code with itself, and
+     passes whatever the code writes.
+   - For such an assertion, break the code in a scratch copy and rerun the
+     test. When it still passes, ask for an expectation fixed in the test:
+     a literal, a golden or an independent source.
    - One long script that walks many failure modes is hard to review:
      suggest splitting it by category, unless its sections share setup that
      is expensive to repeat in a cloud run (a deploy, a break-glass call).
