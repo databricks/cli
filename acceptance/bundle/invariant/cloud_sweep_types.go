@@ -3,6 +3,7 @@ package invariant
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var ucDefaultSchema = url.Values{"catalog_name": {"main"}, "schema_name": {"default"}}
@@ -48,6 +50,63 @@ func listPaged(listPath, field, nameField, idField string, query url.Values) fun
 			q.Set("page_token", next)
 		}
 	}
+}
+
+// jobRunsKeptFor is how long Jobs keeps a run.
+const jobRunsKeptFor = 60 * 24 * time.Hour
+
+// sweepClockMargin widens a listing window that starts at a local time, for a workspace clock
+// that is behind.
+const sweepClockMargin = 10 * time.Minute
+
+// listJobRuns lists the runs started after since, less sweepClockMargin, whose run_name, the
+// job's name, contains substr.
+// The runs list has no name filter, and the shared test workspace starts about 900 runs a day
+// (AWS, 2027-01), so a sweep lists only the runs started since its batch or subtest did. A zero
+// since lists all the runs Jobs keeps. Without a job_id the list also has the runs of deleted jobs
+// (AWS, 2027-01-02).
+func listJobRuns(ctx context.Context, api SweepAPI, substr string, since time.Time) ([]SweptObject, error) {
+	from := time.Now().Add(-jobRunsKeptFor)
+	if !since.IsZero() {
+		from = since.Add(-sweepClockMargin)
+	}
+	var found []SweptObject
+	q := url.Values{"limit": {"25"}, "start_time_from": {strconv.FormatInt(from.UnixMilli(), 10)}}
+	for {
+		var page struct {
+			Runs []struct {
+				RunID   int64  `json:"run_id"`
+				RunName string `json:"run_name"`
+			} `json:"runs"`
+			NextPageToken string `json:"next_page_token"`
+		}
+		if err := api.Do(ctx, "GET", "/api/2.2/jobs/runs/list", q, nil, &page); err != nil {
+			return nil, err
+		}
+		for _, r := range page.Runs {
+			if strings.Contains(r.RunName, substr) {
+				found = append(found, SweptObject{ID: strconv.FormatInt(r.RunID, 10), Name: r.RunName})
+			}
+		}
+		if page.NextPageToken == "" {
+			return found, nil
+		}
+		q.Set("page_token", page.NextPageToken)
+	}
+}
+
+// removeJobRun cancels the run and deletes it. A delete that fails because the run is still
+// ending is repeated by the sweep's next round.
+func removeJobRun(ctx context.Context, api SweepAPI, o SweptObject) error {
+	id, err := strconv.ParseInt(o.ID, 10, 64)
+	if err != nil {
+		return err
+	}
+	cancelErr := api.Do(ctx, "POST", "/api/2.2/jobs/runs/cancel", nil, map[string]any{"run_id": id}, nil)
+	if err := api.Do(ctx, "POST", "/api/2.2/jobs/runs/delete", nil, map[string]any{"run_id": id}, nil); err != nil {
+		return errors.Join(cancelErr, err)
+	}
+	return nil
 }
 
 // listJobs lists every job: the jobs list filters by an exact name only.

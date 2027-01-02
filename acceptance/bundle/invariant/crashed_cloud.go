@@ -1,6 +1,8 @@
 package invariant
 
 import (
+	"time"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -22,7 +24,7 @@ func newCloudBackend(v Variant, second func(v Variant)) *cloudBackend {
 	t := v.T()
 	require.NotNil(t, v.RequestFaults(), "the crashed suites on cloud need a proxy")
 	plan := decodeInterruptedPlan(t, v.MustCLI("bundle", "plan", "-o", "json"))
-	if reason := cloudUnsweepable(v, plan); reason != "" {
+	if reason := cloudUnsweepable(plan); reason != "" {
 		t.Skipf("on cloud, a leftover couldn't be swept: %s", reason)
 	}
 	return &cloudBackend{second: second, plan: plan, sampled: cloudSampled(v), reference: newReferenceSweep(v, plan)}
@@ -47,9 +49,10 @@ func (b *cloudBackend) reachCut(v Variant, c crashCut) (*timeline, *end) {
 		t.Skip("on cloud, a deploy can't be stopped after WAL lines but before its first node write")
 	}
 	useNewBundle(v)
+	started := time.Now()
 	got := newEnd(v)
 	// Cleanups run last first, so the sweep runs after the destroy, even one that failed.
-	t.Cleanup(func() { sweepSubtest(v, b.plan) })
+	t.Cleanup(func() { sweepSubtest(v, b.plan, started) })
 	t.Cleanup(func() {
 		w := v.WithoutDeadline()
 		if !t.Failed() {

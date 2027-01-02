@@ -111,6 +111,8 @@ type cloudBatchRecord struct {
 // marker when the batch ends. A leftover after that sweep fails the batch, which stops the run.
 func startCloudBatch(t *testing.T, marker string) {
 	ctx := t.Context()
+	// Nothing of the batch is older.
+	started := time.Now()
 	// The record names this batch even when the batch stops before it starts, not the batch
 	// before it.
 	record := cloudBatchRecord{Marker: marker, Preflight: map[string]int{}}
@@ -136,7 +138,7 @@ func startCloudBatch(t *testing.T, marker string) {
 	t.Logf("preflight: %v", record.Preflight)
 	t.Cleanup(func() {
 		// t.Context() is canceled before the cleanups run.
-		counts, err := invariant.Sweep(context.WithoutCancel(t.Context()), api, invariant.SweepOptions{Substr: marker, DryRun: dryRun, Wait: 40 * time.Minute, Poll: invariant.CloudPoll, Logf: t.Logf})
+		counts, err := invariant.Sweep(context.WithoutCancel(t.Context()), api, invariant.SweepOptions{Substr: marker, Since: started, DryRun: dryRun, Wait: 40 * time.Minute, Poll: invariant.CloudPoll, Logf: t.Logf})
 		record.Sweep = &counts
 		if err != nil {
 			record.Error = err.Error()

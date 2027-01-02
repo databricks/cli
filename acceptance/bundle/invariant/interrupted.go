@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle/direct"
 	bundleenv "github.com/databricks/cli/bundle/env"
@@ -136,7 +137,7 @@ func runInterruptedSuite(v Variant, change configChange) {
 	if v.Cloud() {
 		// v1's plan names every node, and is known before anything is deployed.
 		v1Plan := decodeInterruptedPlan(t, v.MustCLI("bundle", "plan", "-o", "json"))
-		if reason := cloudUnsweepable(v, v1Plan); reason != "" {
+		if reason := cloudUnsweepable(v1Plan); reason != "" {
 			t.Skipf("on cloud, a leftover couldn't be swept: %s", reason)
 		}
 		refSweep = newReferenceSweep(v, v1Plan)
@@ -204,12 +205,13 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 	useNewBundle(v)
 	got := newEnd(v)
 	if v.Cloud() {
+		started := time.Now()
 		t.Cleanup(func() {
 			// A failure skips the destroy below, which also removes the bundle's files and state.
 			if t.Failed() {
 				_, _, _ = v.WithoutDeadline().RunCLI("bundle", "destroy", "--auto-approve")
 			}
-			sweepSubtest(v, referencePlan)
+			sweepSubtest(v, referencePlan, started)
 		})
 	}
 	// On cloud the new bundle has a new unique name, which the step's key names as [NAME].
@@ -494,6 +496,17 @@ var remoteSettled = map[string]func(remote json.RawMessage) bool{
 			} `json:"endpoint_details"`
 		}
 		return json.Unmarshal(remote, &r) == nil && r.EndpointDetails.State.ConfigUpdate == "NOT_UPDATING"
+	},
+	// A run ends on its own: on AWS the plan after a failed wait can find it done, where the fake
+	// ends it on a read.
+	"job_runs": func(remote json.RawMessage) bool {
+		var r struct {
+			State struct {
+				LifeCycleState string `json:"life_cycle_state"`
+				ResultState    string `json:"result_state"`
+			} `json:"state"`
+		}
+		return json.Unmarshal(remote, &r) == nil && r.State.LifeCycleState == "TERMINATED" && r.State.ResultState == "SUCCESS"
 	},
 }
 

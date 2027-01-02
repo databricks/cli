@@ -230,6 +230,12 @@ func TestSettled(t *testing.T) {
 	assert.False(t, settled("resources.model_serving_endpoints.foo", nil))
 	// An app's remote can't show that its start or update is done.
 	assert.False(t, settled("resources.apps.foo", json.RawMessage(`{"compute_status": {"state": "ACTIVE"}}`)))
+	run := func(lifeCycle, result string) json.RawMessage {
+		return json.RawMessage(`{"state": {"life_cycle_state": "` + lifeCycle + `", "result_state": "` + result + `"}}`)
+	}
+	assert.True(t, settled("resources.job_runs.foo", run("TERMINATED", "SUCCESS")))
+	assert.False(t, settled("resources.job_runs.foo", run("RUNNING", "")))
+	assert.False(t, settled("resources.job_runs.foo", run("TERMINATED", "FAILED")))
 }
 
 func TestDependents(t *testing.T) {

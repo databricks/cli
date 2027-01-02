@@ -28,19 +28,10 @@ func cloudSampled(v Variant) bool {
 	return !unsampled
 }
 
-// cloudUnsweepableConfigs names the configs that leave something no sweep by name finds, with why.
-var cloudUnsweepableConfigs = map[string]string{
-	// Renaming the volume would break the config's recorded migrate fixture.
-	"volume_path_job_ref.yml.tmpl": "its volume is named after a job id, which carries no marker",
-}
-
 // cloudUnsweepable returns why what the variant's plan creates can't all be swept on cloud, or "".
-func cloudUnsweepable(v Variant, plan interruptedPlan) string {
-	if reason := cloudUnsweepableConfigs[v.InputConfig()]; reason != "" {
-		return reason
-	}
+func cloudUnsweepable(plan interruptedPlan) string {
 	for _, key := range slices.Sorted(maps.Keys(plan.Plan)) {
-		if t := resourceType(key); t != "" && cloudSweepers[sweeperType(t)].list == nil {
+		if t := resourceType(key); t != "" && !cloudSweepers[sweeperType(t)].lists() {
 			return key + ": " + CloudSkipped[t]
 		}
 	}
@@ -49,7 +40,7 @@ func cloudUnsweepable(v Variant, plan interruptedPlan) string {
 
 // CloudUnsweepable returns why what the variant's config creates can't all be swept on cloud, or "".
 func CloudUnsweepable(v Variant) string {
-	return cloudUnsweepable(v, decodeInterruptedPlan(v.T(), v.MustCLI("bundle", "plan", "-o", "json")))
+	return cloudUnsweepable(decodeInterruptedPlan(v.T(), v.MustCLI("bundle", "plan", "-o", "json")))
 }
 
 // ForgetDeploy makes the next deploy of the variant's bundle start from nothing, as one that lost
@@ -65,14 +56,15 @@ func ForgetDeploy(v Variant) {
 // referenceSweep sweeps what the variant's bundle, as named when it is made, leaves behind of the
 // types in plan. Methods on a nil one do nothing.
 type referenceSweep struct {
-	v    Variant
-	plan interruptedPlan
-	name string
-	done bool
+	v       Variant
+	plan    interruptedPlan
+	name    string
+	started time.Time
+	done    bool
 }
 
 func newReferenceSweep(v Variant, plan interruptedPlan) *referenceSweep {
-	return &referenceSweep{v: v, plan: plan, name: v.UniqueName()}
+	return &referenceSweep{v: v, plan: plan, name: v.UniqueName(), started: time.Now()}
 }
 
 // sweep runs the sweep once, after the reference's destroy, which only trashes some types, such as
@@ -82,7 +74,7 @@ func (s *referenceSweep) sweep() {
 		return
 	}
 	s.done = true
-	sweepNamed(s.v, s.plan, s.name)
+	sweepNamed(s.v, s.plan, s.name, s.started)
 }
 
 // fallback is for a defer: a variant that failed before the reference's destroy would leave
@@ -98,19 +90,20 @@ func (s *referenceSweep) fallback() {
 	s.sweep()
 }
 
-// sweepSubtest deletes what a cloud subtest may have left behind of the types in plan: whatever
-// has the subtest's unique name. A leftover fails the subtest.
-func sweepSubtest(v Variant, plan interruptedPlan) {
-	sweepNamed(v, plan, v.UniqueName())
+// sweepSubtest deletes what a cloud subtest that started at started may have left behind of the
+// types in plan: whatever has the subtest's unique name. A leftover fails the subtest.
+func sweepSubtest(v Variant, plan interruptedPlan, started time.Time) {
+	sweepNamed(v, plan, v.UniqueName(), started)
 }
 
 // subtestSweepPoll is the Poll of sweepNamed; a test against fake sweepers shortens it.
 var subtestSweepPoll = CloudPoll
 
-// sweepNamed deletes whatever of the types in plan has marker in its name, then runs the config's
+// sweepNamed deletes whatever of the types in plan has marker in its name and was made since
+// started (SweepOptions.Since), then runs the config's
 // cleanup hook, which on cloud waits for it: the features sweep finds a feature through the
 // schema the init hook made, which the cleanup hook drops. A leftover fails the test.
-func sweepNamed(v Variant, plan interruptedPlan, marker string) {
+func sweepNamed(v Variant, plan interruptedPlan, marker string, started time.Time) {
 	t := v.T()
 	defer v.WithoutDeadline().Cleanup(false)
 	// Not nil, which Sweep takes for every type: a plan without resources leaves the bundle's files.
@@ -128,7 +121,7 @@ func sweepNamed(v Variant, plan interruptedPlan, marker string) {
 		t.Errorf("%s", err)
 		return
 	}
-	counts, err := Sweep(ctx, CLIAPI{V: v.WithoutDeadline()}, SweepOptions{Types: types, Substr: marker, DryRun: dryRun, Wait: 30 * time.Minute, Poll: subtestSweepPoll, Logf: t.Logf})
+	counts, err := Sweep(ctx, CLIAPI{V: v.WithoutDeadline()}, SweepOptions{Types: types, Substr: marker, Since: started, DryRun: dryRun, Wait: 30 * time.Minute, Poll: subtestSweepPoll, Logf: t.Logf})
 	if err != nil {
 		t.Errorf("%s", err)
 		return
