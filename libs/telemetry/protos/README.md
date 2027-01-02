@@ -20,6 +20,10 @@ native line printed since the text line last printed. So when the command that p
 resolves no auth (e.g. `databricks bundle schema`), no event for that line is uploaded until the
 text line prints again, even though the agent saw the hint.
 
+The Genie Code CLI tip, which the CLI prints on stderr at most once a week after three commands in
+a row that a person ran, logs the same `aitools_hint_event` with `hint_kind` `GENIE_CODE_CLI_TIP`.
+It uploads at exit, like the other hint events, only when the command resolved auth.
+
 `databricks feedback` sends one `fast_feedback_log` entry, the event the in-product feedback widget
 records, instead of a `databricks_cli_log`. This command explicitly submits feedback, so it uploads
 immediately in a single attempt even when `DATABRICKS_CLI_DISABLE_TELEMETRY` is set. AI agents can
