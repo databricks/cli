@@ -1,0 +1,18 @@
+export DATABRICKS_CACHE_DIR="$TEST_TMP_DIR/.cache"
+
+title "Populate cache"
+$CLI bundle validate > LOG.validate-1 2>&1
+print_requests.py //api/2.0/preview/scim/v2/Me --get --sort > LOG.requests-1
+
+title "Second run is served from the cache"
+$CLI bundle validate > LOG.validate-2 2>&1
+print_requests.py //api/2.0/preview/scim/v2/Me --get --sort
+
+title "Shift entry mtime into the past"
+setmtime.py "2020-01-01 00:00:00.0" .cache/*/*/*.json
+
+title "Run validate after mtime shift"
+# Today's cache expires entries by file mtime: the startup sweep in NewCache
+# deletes the backdated entry, so this run misses.
+$CLI bundle validate > LOG.validate-3 2>&1
+print_requests.py //api/2.0/preview/scim/v2/Me --get --sort

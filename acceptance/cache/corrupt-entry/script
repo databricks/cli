@@ -1,0 +1,26 @@
+export DATABRICKS_CACHE_DIR="$TEST_TMP_DIR/.cache"
+
+title "Populate cache"
+$CLI bundle validate > LOG.validate-1 2>&1
+print_requests.py //api/2.0/preview/scim/v2/Me --get --sort > LOG.requests-1
+
+title "Second run is served from the cache"
+$CLI bundle validate > LOG.validate-2 2>&1
+print_requests.py //api/2.0/preview/scim/v2/Me --get --sort
+
+title "Corrupt every cached JSON file"
+for entry in .cache/*/*/*.json; do
+    test -f "$entry"
+    echo '{broken' > "$entry"
+done
+
+title "First run after corruption recomputes"
+$CLI bundle validate > LOG.validate-3 2>&1
+print_requests.py //api/2.0/preview/scim/v2/Me --get --sort
+
+title "Second run after corruption"
+# Today's GetOrCompute reads the corrupt entry as a hit, fails to unmarshal,
+# and recomputes without rewriting it, so every later run calls the API until
+# the entry expires.
+$CLI bundle validate > LOG.validate-4 2>&1
+print_requests.py //api/2.0/preview/scim/v2/Me --get --sort
