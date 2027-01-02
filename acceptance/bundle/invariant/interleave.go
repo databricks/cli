@@ -573,7 +573,7 @@ var idPattern = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f-]{27}|\d{4}-\d{2}-\d{2}T
 
 func checkInterleaving(v Variant, cmds [2]concurrentCommand, solo [2]*interleavingRun, run *interleavingRun, report *concurrentReport) {
 	t := v.T()
-	problems := findProblems(t, cmds, solo, run)
+	problems := findProblems(t, cmds, solo, run, envValue(v, "STATE") == "dms")
 	report.add(run.name, problems)
 	var kinds []string
 	var b strings.Builder
@@ -621,7 +621,7 @@ func writeRecord(t *testing.T, run *interleavingRun, kinds []string) {
 var recordsMu sync.Mutex
 
 // findProblems checks the invariants of Concurrent on one run.
-func findProblems(t *testing.T, cmds [2]concurrentCommand, solo [2]*interleavingRun, run *interleavingRun) []problem {
+func findProblems(t *testing.T, cmds [2]concurrentCommand, solo [2]*interleavingRun, run *interleavingRun, dmsState bool) []problem {
 	var problems []problem
 	add := func(kind, detail string) { problems = append(problems, problem{kind, detail}) }
 	for i := range 2 {
@@ -696,7 +696,13 @@ func findProblems(t *testing.T, cmds [2]concurrentCommand, solo [2]*interleaving
 	// Unbinding leaves the job in the workspace, and the next deploy creates another one.
 	unbinds := cmds[0].name == "unbind" || cmds[1].name == "unbind" || cmds[0].needsUnbound || cmds[1].needsUnbound
 	if dups := duplicateJobs(a); len(dups) > 0 && !unbinds {
-		add("duplicate resource", strings.Join(dups, ", "))
+		kind := "duplicate resource"
+		if dmsState {
+			// The history service checks previous_version_id, which is meant to reject a plan
+			// made against an outdated deployment.
+			kind += " despite the version check"
+		}
+		add(kind, strings.Join(dups, ", "))
 	}
 	return problems
 }
@@ -712,7 +718,16 @@ var knownBugsByKind = []struct {
 	// second time and overwrites the state with another lineage; with the history service the
 	// state points at a deployment the other command deleted; with the state in the service the
 	// command fails instead.
-	{"stale-state-before-lock", regexp.MustCompile(`^duplicate resource$|lineage mismatch in state files|^lost update: (deploy|update) finished last and still plans|a deployment already exists under|failed to create deployment version: deployment \[ID\] does not exist|failed to read remote state|updating id=\[ID\]:  \(403`)},
+	{"stale-state-before-lock", regexp.MustCompile(`^duplicate resource$|lineage mismatch in state files|^lost update: (deploy|update) finished last and still plans|^plan of the last writer failed: Error: lineage mismatch|^no convergence: drift |recording operation for \S+: deployment \[ID\] does not exist|^unclean error: \w+: Error: deployment \[ID\] does not exist|a deployment already exists under|failed to create deployment version: deployment \[ID\] does not exist|failed to read remote state|updating id=\[ID\]:  \(403`)},
+	// With the state in the history service, a command that reads the deployment while another
+	// command's version is open takes that version as its previous_version_id and its resources as
+	// they are so far. Once the other version completes, the create of the next version passes
+	// the previous_version_id check, and the stale plan is applied: duplicate resources.
+	{"dms-anchor-on-open-version", regexp.MustCompile(`^duplicate resource despite the version check$`)},
+	// A command whose lock write finds the lock taken reads it back to name the holder. If the
+	// holder released it in between, the read finds no lock, and the command fails with "no active
+	// lock" reported as a possible permission error, though the lock is free.
+	{"lock-released-during-contention", regexp.MustCompile(`Failed to acquire deployment lock: no active lock on target dir`)},
 	// plan and summary take no lock and read the state and each resource in turn, so a command
 	// that writes meanwhile shows half done.
 	{"torn-read", regexp.MustCompile(`^torn read: |^unclean error: (plan|summary): Error: inconsistent deployment state`)},
