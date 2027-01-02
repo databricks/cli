@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/stretchr/testify/assert"
@@ -83,6 +84,7 @@ func assertCopyMatchesSDK[T any](t *testing.T, tc waiterCase, path string, copyW
 	require.EqualError(t, sdkErr, tc.wantErr)
 	require.EqualError(t, err, tc.wantErr)
 	assert.Equal(t, retry.IsTimedOut(sdkErr), retry.IsTimedOut(err))
+	assert.Equal(t, apierr.IsMissing(sdkErr), apierr.IsMissing(err))
 	assert.Nil(t, got)
 }
 
@@ -101,6 +103,7 @@ func TestWaitWarehouseRunningMatchesSDK(t *testing.T) {
 		{name: "stopped during startup", responses: []any{warehouse("STOPPED", "")}, wantErr: "failed to reach RUNNING, got STOPPED: current status: STOPPED"},
 		{name: "deleted during startup", responses: []any{warehouse("DELETED", "")}, wantErr: "failed to reach RUNNING, got DELETED: current status: DELETED"},
 		{name: "health message on failure", responses: []any{warehouse("STOPPED", "cluster failed to start")}, wantErr: "failed to reach RUNNING, got STOPPED: cluster failed to start"},
+		{name: "failed read", responses: []any{branchError(404, "RESOURCE_DOES_NOT_EXIST", "warehouse w1 does not exist")}, wantErr: "warehouse w1 does not exist"},
 		{name: "health message on timeout", responses: []any{warehouse("STARTING", "waiting for capacity")}, timeout: 500 * time.Millisecond, wantErr: "timed out: waiting for capacity"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -124,6 +127,7 @@ func TestWaitWarehouseStoppedMatchesSDK(t *testing.T) {
 	for _, tc := range []waiterCase{
 		{name: "stopped", responses: []any{warehouse("STOPPED", "")}},
 		{name: "stopping during shutdown then stopped", responses: []any{warehouse("STOPPING", ""), warehouse("STOPPED", "")}},
+		{name: "failed read", responses: []any{branchError(404, "RESOURCE_DOES_NOT_EXIST", "warehouse w1 does not exist")}, wantErr: "warehouse w1 does not exist"},
 		{name: "running is not a failure", responses: []any{warehouse("RUNNING", "")}, timeout: 500 * time.Millisecond, wantErr: "timed out: current status: RUNNING"},
 		{name: "health message on timeout", responses: []any{warehouse("STOPPING", "draining queries")}, timeout: 500 * time.Millisecond, wantErr: "timed out: draining queries"},
 	} {
@@ -153,6 +157,7 @@ func TestWaitServingEndpointNotUpdatingMatchesSDK(t *testing.T) {
 		{name: "not updating", responses: []any{endpoint("NOT_UPDATING")}},
 		{name: "in progress then not updating", responses: []any{endpoint("IN_PROGRESS"), endpoint("NOT_UPDATING")}},
 		{name: "update failed", responses: []any{endpoint("UPDATE_FAILED")}, wantErr: "failed to reach NOT_UPDATING, got UPDATE_FAILED: current status: UPDATE_FAILED"},
+		{name: "failed read", responses: []any{branchError(404, "RESOURCE_DOES_NOT_EXIST", "endpoint e1 does not exist")}, wantErr: "endpoint e1 does not exist"},
 		{name: "update canceled", responses: []any{endpoint("UPDATE_CANCELED")}, wantErr: "failed to reach NOT_UPDATING, got UPDATE_CANCELED: current status: UPDATE_CANCELED"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
