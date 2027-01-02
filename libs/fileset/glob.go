@@ -2,6 +2,7 @@ package fileset
 
 import (
 	"path"
+	"strings"
 
 	"github.com/databricks/cli/libs/vfs"
 )
@@ -35,7 +36,27 @@ func (m *GlobMatcher) Matches(relative string) bool {
 func cleanPatterns(patterns []string) []string {
 	cleaned := make([]string, len(patterns))
 	for k, p := range patterns {
-		cleaned[k] = path.Clean(p)
+		// path.Clean reads a leading "!" as part of the first segment, so a ".." after
+		// it would cancel the negation: "!../../x" would become the positive "x".
+		if p, negated := strings.CutPrefix(p, "!"); negated {
+			cleaned[k] = "!" + cleanNegated(p)
+		} else {
+			cleaned[k] = path.Clean(p)
+		}
 	}
 	return cleaned
+}
+
+// cleanNegated cleans a negated pattern without its "!". A pattern that starts with "/"
+// or "./" is rooted, and it keeps a leading "/": path.Clean would turn "./x" into "x",
+// which go-gitignore matches at any depth. A rooted pattern that names the root or
+// leaves it keeps no "/": path.Clean keeps "/" as "/" and clamps the ".." in "/../../*"
+// to give "/*", both of which unselect every path, while "." and "../../*" match nothing.
+func cleanNegated(p string) string {
+	cleaned := path.Clean(strings.TrimLeft(p, "/"))
+	rooted := strings.HasPrefix(p, "/") || strings.HasPrefix(p, "./")
+	if !rooted || cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+		return cleaned
+	}
+	return "/" + cleaned
 }
