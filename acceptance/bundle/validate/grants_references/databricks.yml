@@ -1,0 +1,49 @@
+# Grants are merged by principal before ${resources...} references resolve, so an
+# entry or a list that holds such a reference, or that one points into, stays as
+# written, with a warning for each principal left with more than one entry.
+bundle:
+  name: grants-references
+
+resources:
+  schemas:
+    myschema:
+      catalog_name: main
+      name: myschema
+      grants:
+        - principal: editors
+          privileges: [USE_SCHEMA]
+        - principal: editors
+          privileges: [SELECT]
+        - principal: viewers
+          privileges: [USE_SCHEMA]
+  model_services:
+    copied:
+      model_service_id: copied
+      parent: schemas/main.myschema
+      grants: ${resources.schemas.myschema.grants}
+    mixed:
+      model_service_id: mixed
+      parent: schemas/main.myschema
+      grants:
+        - principal: editors
+          privileges: [USE_SCHEMA]
+        - principal: editors
+          privileges: ${resources.schemas.myschema.grants[1].privileges}
+        - principal: viewers
+          privileges: [SELECT]
+        - principal: viewers
+          privileges: [SELECT, USE_SCHEMA]
+  jobs:
+    myjob:
+      name: job for ${resources.mcp_services.indexed.grants[1].principal}
+  mcp_services:
+    indexed:
+      mcp_service_id: indexed
+      parent: schemas/main.myschema
+      grants:
+        - principal: editors
+          privileges: [USE_SCHEMA]
+        - principal: editors
+          privileges: [SELECT]
+        - principal: viewers
+          privileges: [SELECT]

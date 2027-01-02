@@ -1,0 +1,6 @@
+Badness = """Grants are merged before ${resources...} references resolve, and some of them cannot be merged at that point. \
+(1) model_services.copied sets grants to ${resources.schemas.myschema.grants}: the plan has no model_services.copied.grants node, so the service is deployed with no grants. \
+The right output is either a create model_services.copied.grants entry with the resolved list, or a validate error. \
+(2) schemas.myschema, model_services.mixed and mcp_services.indexed each keep two editors entries in the loaded grants, because a reference indexes into the list or one entry's privileges are a reference. \
+Deploy sends each entry as its own change, and each change revokes the privileges the other one adds. \
+The right output is one editors entry per resource, merged after references resolve."""
