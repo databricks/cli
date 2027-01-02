@@ -1,0 +1,5 @@
+# Local only: INJECT_STALE_ON_DIRECT makes the testserver leave a deleted synced table DELETING
+# forever, so the wait for its deletion only ends on an error or the cap, and fault.py injects
+# the error.
+Cloud = false
+Env.INJECT_STALE_ON_DIRECT = "1"

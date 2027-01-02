@@ -182,6 +182,9 @@ type ResourceEntry struct {
 	State           json.RawMessage             `json:"state"`
 	DependsOn       []deployplan.DependsOnEntry `json:"depends_on,omitempty"`
 	AdoptionPending bool                        `json:"adoption_pending,omitempty"`
+	// DeletionPending marks a resource whose delete went through while the deploy waits for it to
+	// be gone (see MarkDeletionPending). The next plan resumes that wait instead of deleting again.
+	DeletionPending bool `json:"deletion_pending,omitempty"`
 }
 
 type WALEntry struct {
@@ -313,7 +316,7 @@ func (db *DeploymentState) RecordFailure(resourceKey, resourceID string, adopted
 	var recorded json.RawMessage
 	if resourceID != "" && hasEntry && len(entry.State) > 0 {
 		var err error
-		recorded, err = json.Marshal(RecordedState{State: entry.State, DependsOn: entry.DependsOn, AdoptionPending: entry.AdoptionPending})
+		recorded, err = json.Marshal(RecordedState{State: entry.State, DependsOn: entry.DependsOn, AdoptionPending: entry.AdoptionPending, DeletionPending: entry.DeletionPending})
 		if err != nil {
 			// Nothing the caller can act on, so record the failure without the state.
 			recorded = nil
@@ -343,6 +346,31 @@ func NewDatabase(lineage string, serial int) Database {
 
 // SaveState records the resource's state after an operation was applied to it.
 func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, state any, dependsOn []deployplan.DependsOnEntry) error {
+	jsonMessage, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	return db.saveEntry(ctx, key, ResourceEntry{
+		ID:        newID,
+		State:     json.RawMessage(jsonMessage),
+		DependsOn: dependsOn,
+	}, false)
+}
+
+// MarkDeletionPending records that the resource at id was deleted and is still being torn down,
+// keeping the state and edges its entry had when the deploy started. The entry stays until
+// DeleteState, so a wait that fails or is interrupted is resumed by the next deploy or destroy.
+// History records it as in progress: the delete is not done until the wait ends.
+func (db *DeploymentState) MarkDeletionPending(ctx context.Context, key, id string) error {
+	entry, _ := db.GetResourceEntry(key)
+	entry.ID = id
+	entry.AdoptionPending = false
+	entry.DeletionPending = true
+	return db.saveEntry(ctx, key, entry, true)
+}
+
+// saveEntry writes entry for key. inProgress records the operation as unfinished in history.
+func (db *DeploymentState) saveEntry(ctx context.Context, key string, entry ResourceEntry, inProgress bool) error {
 	db.AssertOpenedForWrite()
 	db.mu.Lock()
 	defer db.mu.Unlock()
@@ -350,17 +378,10 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 	if db.Data.State == nil {
 		db.Data.State = make(map[string]ResourceEntry)
 	}
+	newID := entry.ID
+	dependsOn := entry.DependsOn
 
-	jsonMessage, err := json.Marshal(state)
-	if err != nil {
-		return err
-	}
-	entry := ResourceEntry{
-		ID:        newID,
-		State:     json.RawMessage(jsonMessage),
-		DependsOn: dependsOn,
-	}
-
+	var err error
 	switch db.mode {
 	case WritingFile:
 		err = appendJSONLine(db.walFile, WALEntry{Key: key, Value: &entry})
@@ -372,11 +393,11 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 		db.Data.State[key] = entry
 		db.stateIDs[key] = newID
 		if buf := db.operationBuffer; buf != nil {
-			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn})
+			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn, DeletionPending: entry.DeletionPending})
 			if err != nil {
 				return err
 			}
-			buf.RecordOperation(ctx, key, false, newID, recorded)
+			buf.RecordOperation(ctx, key, inProgress, newID, recorded)
 		}
 		return nil
 
@@ -387,11 +408,11 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 		}
 		db.stateIDs[key] = newID
 		if buf := db.operationBuffer; buf != nil {
-			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn})
+			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn, DeletionPending: entry.DeletionPending})
 			if err != nil {
 				return err
 			}
-			buf.RecordOperation(ctx, key, false, newID, recorded)
+			buf.RecordOperation(ctx, key, inProgress, newID, recorded)
 		}
 		return nil
 

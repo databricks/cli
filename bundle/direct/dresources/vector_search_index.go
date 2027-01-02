@@ -218,8 +218,8 @@ func indexFailedError(id string, status *vectorsearch.VectorIndexStatus) error {
 
 // WaitAfterDelete polls GetIndex until the index is gone. The DELETE call is
 // asynchronous, so without this a `bundle destroy` would report success while
-// the index is still being torn down. The framework calls this after dropping
-// state (so a wait-time failure leaves the bundle consistent) and maps the
+// the index is still being torn down. The framework keeps the index's state,
+// marked, through the wait (so a failed wait is resumed later) and maps the
 // terminal NotFound to success (see Adapter.WaitAfterDelete).
 //
 // This does NOT on its own make a recreate safe: the name is released after the

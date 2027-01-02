@@ -1,0 +1,81 @@
+
+>>> [CLI] bundle deploy
+Bundle "destroy-wait-fails-postgres-synced-table-dc" path: /Workspace/Users/[USERNAME]/.bundle/destroy-wait-fails-postgres-synced-table-dc/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/destroy-wait-fails-postgres-synced-table-dc/default/files...
+Created postgres_catalogs.my_catalog
+Created postgres_projects.my_project
+Created postgres_synced_tables.my_table
+Created schemas.pipeline_storage
+Files: 0 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The wait for the synced table's deletion fails: its entry is kept, and its parents fail and are kept
+
+>>> musterr [CLI] bundle destroy --auto-approve 2>&1 | sort_blocks.py
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/destroy-wait-fails-postgres-synced-table-dc/default
+
+Destroy: 0 deleted, 4 failed
+
+Endpoint: GET [DATABRICKS_URL]/api/2.0/postgres/synced_tables/lakebase_test_dc.public.trips_synced?
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+Error: cannot delete resources.postgres_catalogs.my_catalog: dependency failed: resources.postgres_synced_tables.my_table
+
+Error: cannot delete resources.postgres_projects.my_project: dependency failed: resources.postgres_synced_tables.my_table
+
+Error: cannot delete resources.postgres_synced_tables.my_table: waiting after deleting id=synced_tables/lakebase_test_dc.public.trips_synced: Fault injected by test. (403 PERMISSION_DENIED)
+
+Error: cannot delete resources.schemas.pipeline_storage: dependency failed: resources.postgres_synced_tables.my_table
+
+The following resources will be deleted:
+  delete resources.postgres_catalogs.my_catalog
+  delete resources.postgres_projects.my_project
+  delete resources.postgres_synced_tables.my_table
+  delete resources.schemas.pipeline_storage
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.pipeline_storage
+
+
+>>> print_requests.py --method DELETE --oneline //api
+{"method": "DELETE", "path": "/api/2.0/postgres/synced_tables/lakebase_test_dc.public.trips_synced"}
+
+=== A resumed wait that fails again says how to stop waiting
+
+>>> musterr [CLI] bundle destroy --auto-approve 2>&1 | grep 'cannot delete resources.postgres_synced_tables'
+Error: cannot delete resources.postgres_synced_tables.my_table: resuming its deletion (to stop waiting and drop it from the state, run again with DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0): waiting after deleting id=synced_tables/lakebase_test_dc.public.trips_synced: Fault injected by test. (403 PERMISSION_DENIED)
+
+>>> print_requests.py --method DELETE --oneline //api
+
+=== The next destroy waits for it again without a second delete, also when the plan cannot read it
+
+>>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=1 [CLI] bundle destroy --auto-approve
+Warn: planning resources.postgres_synced_tables.my_table: reading resources.postgres_synced_tables.my_table id="synced_tables/lakebase_test_dc.public.trips_synced": Fault injected by test.
+The following resources will be deleted:
+  delete resources.postgres_catalogs.my_catalog
+  delete resources.postgres_projects.my_project
+  delete resources.postgres_synced_tables.my_table
+  delete resources.schemas.pipeline_storage
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.pipeline_storage
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.my_project
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/destroy-wait-fails-postgres-synced-table-dc/default
+
+Warn: destroying resources.postgres_synced_tables.my_table: Stopped waiting for its deletion after 1s (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT)
+Destroy: 3 deleted
+
+>>> print_requests.py --sort --method DELETE --oneline //api
+{"method": "DELETE", "path": "/api/2.0/postgres/catalogs/lakebase_test_dc"}
+{"method": "DELETE", "path": "/api/2.0/postgres/projects/test-pg-proj-dc"}
+{"method": "DELETE", "path": "/api/2.1/unity-catalog/schemas/main.pipeline_storage_dc", "q": {"force": "true"}}

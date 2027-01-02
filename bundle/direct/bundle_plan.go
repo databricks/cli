@@ -442,7 +442,15 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 				return adapter.DoRead(ctx, id)
 			})
-			if err != nil {
+			if dbentry, _ := b.StateDB.GetResourceEntry(resourceKey); dbentry.DeletionPending && !apierr.IsMissing(err) {
+				// An earlier delete went through and its wait did not see the resource gone:
+				// applying waits again rather than deleting again, also when this read failed.
+				if err != nil {
+					log.Warnf(ctx, "reading %s id=%q: %s", resourceKey, id, err)
+					remoteState = nil
+				}
+				entry.Settling = true
+			} else if err != nil {
 				if apierr.IsMissing(err) {
 					// The resource is already deleted remotely. Keep the Delete entry so
 					// that applying it removes the stale state entry, but mark it Gone so
@@ -516,6 +524,13 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		}
 
 		dbentry, hasEntry := b.StateDB.GetResourceEntry(resourceKey)
+		if dbentry.DeletionPending {
+			// An earlier recreate deleted the old resource and did not see it gone: the create
+			// waits for that first (see Deploy).
+			entry.Action = deployplan.Create
+			entry.Settling = true
+			return true
+		}
 		// Missing or legacy empty-ID entries need creation or adoption. Pending observations
 		// are not owned state: ImportOnPlan must resolve the current ID and reread it, and
 		// resource types without adoption support cannot resume them.

@@ -127,11 +127,10 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			return false
 		}
 
-		// Deletes are capped even with dependents: state is dropped before the wait, so a
-		// cut-short delete leaves the resource untracked while it tears down, and a dependency
-		// deleted after it may be rejected for still having a child. Accepted deliberately.
-		// Recreate's internal delete-wait is never routed through the cap at all, because it
-		// releases the name for the create that follows.
+		// Deletes are capped even with dependents: the cap asks not to wait for a teardown, and a
+		// parent's delete does not need its child gone (a vector search endpoint is deleted while
+		// its index still tears down). Recreate's internal delete-wait is never routed through the
+		// cap at all, because it releases the name for the create that follows.
 		unitWait := maxWait
 		if action != deployplan.Delete && hasBlockingDependents(g, resourceKey) {
 			unitWait = maxWaitUnset

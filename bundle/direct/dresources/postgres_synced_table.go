@@ -201,10 +201,11 @@ func (r *ResourcePostgresSyncedTable) DoDelete(ctx context.Context, id string, _
 // anything else. So a poll timeout, an unexpected backend error, or a canceled
 // deploy fails the recreate rather than racing the create into a 409.
 //
-// The poll runs up to deleteSyncedTableTimeout, shortened to RESOURCE_MAX_WAIT when
-// that is smaller. The engine resolves that env var once and passes it via context
-// (WithResourceMaxWait); the general delete-wait in apply.go stays uncapped, so only
-// this resource bounds itself by it.
+// The poll runs up to deleteSyncedTableTimeout. In a recreate it is shortened to
+// RESOURCE_MAX_WAIT when that is smaller: the engine resolves that env var once and
+// passes it via context (WithResourceMaxWait), so this resource bounds itself by it.
+// A delete or destroy applies the cap outside instead, so a cut-short wait counts as
+// done rather than failing (see waitDeletedThenDrop in apply.go).
 func (r *ResourcePostgresSyncedTable) WaitAfterDelete(ctx context.Context, id string) error {
 	timeout := deleteSyncedTableTimeout
 	if maxWait, ok := resourceMaxWait(ctx); ok && maxWait > 0 {

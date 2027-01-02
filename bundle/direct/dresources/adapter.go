@@ -113,8 +113,9 @@ type IResource interface {
 
 	// [Optional] WaitAfterDelete waits for the resource to be fully removed after DoDelete returns.
 	// Useful for backends with asynchronous deletion: a follow-up create on the same name (recreate path)
-	// would otherwise race with the in-progress teardown. State is dropped before this is called, so a
-	// timeout here leaves the bundle consistent (resource was requested deleted, retry on next plan).
+	// would otherwise race with the in-progress teardown. The state entry stays through the wait, marked
+	// deletion_pending, so a wait that fails or is interrupted is resumed by the next deploy or destroy.
+	// A NotFound counts as gone. A delete's wait is cut short by RESOURCE_MAX_WAIT, and that counts as done.
 	WaitAfterDelete(ctx context.Context, id string) error
 
 	// [Optional] KeyedSlices returns a map from path patterns to KeyFunc for comparing slices by key instead of by index.
@@ -938,6 +939,11 @@ func (a *Adapter) StateWithoutApply(newState any) (any, error) {
 		return nil, err
 	}
 	return outs[0], nil
+}
+
+// HasWaitAfterDelete reports whether the resource implements WaitAfterDelete.
+func (a *Adapter) HasWaitAfterDelete() bool {
+	return a.waitAfterDelete != nil
 }
 
 // WaitAfterDelete waits for the resource to be fully removed after DoDelete.

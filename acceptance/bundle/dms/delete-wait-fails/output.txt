@@ -1,0 +1,34 @@
+
+>>> [CLI] bundle deploy
+Bundle "dms-delete-wait-fails-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-delete-wait-fails-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-delete-wait-fails-[UNIQUE_NAME]/default/files...
+Created postgres_catalogs.my_catalog
+Created postgres_projects.my_project
+Created postgres_synced_tables.my_table
+Created schemas.pipeline_storage
+Files: 0 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The wait for the synced table's deletion fails: history records the failure, and the state it keeps is still marked
+
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations "deployments/[DEPLOYMENT_ID]/versions/2" -o json | jq -S 'map(select(.resource_key == "postgres_synced_tables.my_table") | {action_type, status, error_message, deletion_pending: (.state | fromjson | .deletion_pending)})'
+[
+  {
+    "action_type": "OPERATION_ACTION_TYPE_DELETE",
+    "deletion_pending": true,
+    "error_message": "waiting after deleting id=synced_tables/lakebase_test_dwf.public.trips_synced: Fault injected by test. (403 PERMISSION_DENIED)",
+    "status": "OPERATION_STATUS_FAILED"
+  }
+]
+
+=== The next destroy resumes the wait, which fails again: the marker survives a failure recorded without a write
+
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations "deployments/[DEPLOYMENT_ID]/versions/3" -o json | jq -S 'map(select(.resource_key == "postgres_synced_tables.my_table") | {action_type, status, error_message, deletion_pending: (.state | fromjson | .deletion_pending)})'
+[
+  {
+    "action_type": "OPERATION_ACTION_TYPE_DELETE",
+    "deletion_pending": true,
+    "error_message": "waiting after deleting id=synced_tables/lakebase_test_dwf.public.trips_synced: Fault injected by test. (403 PERMISSION_DENIED)",
+    "status": "OPERATION_STATUS_FAILED"
+  }
+]

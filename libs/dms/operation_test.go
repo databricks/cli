@@ -80,4 +80,6 @@ func TestMergeLetsADeleteClearTheState(t *testing.T) {
 	merged := write.Merge(deleted)
 
 	assert.Nil(t, merged.State)
+	assert.Equal(t, ClearsState, merged.Fields)
+	assert.Empty(t, merged.ResourceID)
 }
