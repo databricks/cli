@@ -46,6 +46,13 @@ the symbols this change adds. It shows what the new code is for: use it to
 word the question about a duplicate-looking body or a test that passes for
 the old function, not to drop the finding.
 
+When the change has a PR and `TARGET` is its head, record that head now, so
+section 4 can tell whether it moved. `<N>` is the PR number:
+
+```bash
+START_HEAD=$(gh pr view <N> --json headRefOid --jq .headRefOid)
+```
+
 If the change has a PR, read its title and description to learn the intent.
 Do not read existing review comments before forming your own view. List the
 hunks that are not part of the change the description states: a fix riding
@@ -809,6 +816,19 @@ short list if there are several.
    cannot be an open thread. Do not repeat it inline. Name it in one body
    line when it still holds at TARGET, is not a nit, and the description
    does not already answer it.
+7. Check the PR head again. Skip this step when `START_HEAD` was not set.
+   Run `gh pr view <N> --json headRefOid --jq .headRefOid` and compare it
+   with `START_HEAD`, so the draft is not written against a stale head. If it
+   moved, run `git fetch origin pull/<N>/head`, set
+   `TARGET=$(git rev-parse FETCH_HEAD)` and recompute `BASE` as in section 1.
+   Review the diff that section 1 gives for a re-review, with `START_HEAD`
+   as `<reviewed-sha>`: after a merge of main or a rebase, that is the
+   PR-only diff. `START_HEAD` stands in only for that diff, not for the
+   re-review bar in Coverage, so a comment drafted at `START_HEAD` stays
+   when it still holds at the new `TARGET`. Then redo steps 1 to 6 against
+   the new `TARGET`, with line numbers from it. If you do not review the new
+   commits, set `TARGET` back to `START_HEAD`, so `Reviewed at:` names the
+   head the review covers.
 
 ## 5. Output
 
