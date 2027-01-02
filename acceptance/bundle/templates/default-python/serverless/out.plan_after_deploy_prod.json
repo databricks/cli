@@ -208,7 +208,7 @@
         "effective_publishing_mode": "DEFAULT_PUBLISHING_MODE",
         "environment": {
           "dependencies": [
-            "--editable /Workspace/Users/[USERNAME]/.bundle/my_default_python/prod/files"
+            "-e /Workspace/Users/[USERNAME]/.bundle/my_default_python/prod/files"
           ]
         },
         "id": "[MY_DEFAULT_PYTHON_ETL_ID_2]",

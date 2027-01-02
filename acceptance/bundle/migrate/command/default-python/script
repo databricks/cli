@@ -24,4 +24,4 @@ rm ../out.state_after_deploy.json
 title "Extra plan: should have no drift"
 trace DATABRICKS_BUNDLE_ENGINE= $CLI bundle plan -q
 trace DATABRICKS_BUNDLE_ENGINE=direct $CLI bundle plan -o json | nostamp > ../out.plan_after_deploy.json
-trace jq '.plan[] | .changes' ../out.plan_after_migration.json  # Badness: contains changes for whl
+trace jq '.plan[] | .changes' ../out.plan_after_deploy.json  # Badness: contains changes for whl

@@ -317,7 +317,7 @@
         "effective_publishing_mode": "DEFAULT_PUBLISHING_MODE",
         "environment": {
           "dependencies": [
-            "--editable /Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files"
+            "-e /Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files"
           ]
         },
         "id": "[UUID][1]",

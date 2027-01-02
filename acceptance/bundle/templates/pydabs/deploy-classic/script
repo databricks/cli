@@ -7,6 +7,12 @@ trace $CLI bundle init pydabs --config-file ./input.json
     trace uv pip install --quiet $DATABRICKS_BUNDLES_WHEEL
 
     trace $CLI bundle deploy
+
+    pipeline_id=$(read_id.py my_pydabs_etl)
+    trace $CLI pipelines get "$pipeline_id" | pipeline_environment_fields
+
+    dependency_path=$($CLI pipelines get "$pipeline_id" | pipeline_dependency_path)
+    trace MSYS_NO_PATHCONV=1 $CLI workspace get-status "$dependency_path/pyproject.toml" | workspace_file_fields
 )
 
 rm -rf my_pydabs

@@ -196,7 +196,7 @@ func TestConvertToResources(t *testing.T) {
 					}).WithLocations([]diag.Location{{Line: 7}}),
 					"environment": dyn.V(map[string]dyn.Value{
 						"dependencies": dyn.V([]dyn.Value{
-							dyn.V("--editable ${workspace.file_path}"),
+							dyn.V("-e .."),
 						}),
 					}).WithLocations([]diag.Location{{Line: 8}}),
 				}),

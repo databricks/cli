@@ -1,0 +1,11 @@
+pipeline_environment_fields() {
+    jq '.spec.environment'
+}
+
+pipeline_dependency_path() {
+    jq -r '.spec.environment.dependencies[0] | ltrimstr("-e ")'
+}
+
+workspace_file_fields() {
+    jq '{path, object_type}'
+}

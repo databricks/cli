@@ -304,7 +304,36 @@
       }
     },
     "resources.pipelines.my_default_python_etl": {
-      "action": "skip",
+      "action": "update",
+      "new_state": {
+        "value": {
+          "channel": "CURRENT",
+          "deployment": {
+            "kind": "BUNDLE",
+            "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/state/metadata.json"
+          },
+          "development": true,
+          "edition": "ADVANCED",
+          "environment": {
+            "dependencies": [
+              "-e /Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files"
+            ]
+          },
+          "libraries": [
+            {
+              "glob": {
+                "include": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files/src/my_default_python_etl/transformations/**"
+              }
+            }
+          ],
+          "name": "[dev [USERNAME]] my_default_python_etl",
+          "root_path": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files/src/my_default_python_etl",
+          "schema": "[USERNAME]",
+          "tags": {
+            "dev": "[USERNAME]"
+          }
+        }
+      },
       "remote_state": {
         "channel": "CURRENT",
         "creator_user_name": "[USERNAME]",
@@ -341,6 +370,12 @@
         }
       },
       "changes": {
+        "environment.dependencies[0]": {
+          "action": "update",
+          "old": "-e /Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files",
+          "new": "-e /Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files",
+          "remote": "--editable /Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files"
+        },
         "storage": {
           "action": "skip",
           "reason": "immutable_backend_value",

@@ -25,3 +25,16 @@ Created jobs.sample_job
 Created pipelines.my_pydabs_etl
 Files: 21 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] pipelines get "[MY_PYDABS_ETL_ID]" | pipeline_environment_fields
+{
+  "dependencies": [
+    "-e /Workspace/Users/[USERNAME]/.bundle/my_pydabs/dev/files"
+  ]
+}
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/my_pydabs/dev/files/pyproject.toml" | workspace_file_fields
+{
+  "path": "/Workspace/Users/[USERNAME]/.bundle/my_pydabs/dev/files/pyproject.toml",
+  "object_type": "FILE"
+}
