@@ -617,6 +617,21 @@ var knownFaultBugs = []struct {
 	{"dms-stale-local-serial", regexp.MustCompile(`^lock held at the end$`), func(_ *interleavingRun, f *requestFault, rec stepRecord) bool {
 		return f.kind == faultKill && rec.method == http.MethodDelete && requestKind(rec.path) == "dms/deployments/[ID]"
 	}},
+	// A delete whose response is lost is sent again: by the SDK after a reset, by retry.DeleteWith
+	// after a 5xx. The delete is by path, so when another command took the lock (or, for destroy's
+	// root, wrote its files) in between, the repeat deletes them: that command then runs with no
+	// lock, and its release fails.
+	{"resent-delete-removes-other-lock", regexp.MustCompile(`^exclusion: \w wrote .* while the deploy lock was held by nobody$|^unclean error: \w+: Error: unlock called when lock is not held`), func(run *interleavingRun, f *requestFault, rec stepRecord) bool {
+		return !run.forced() && (f.kind == faultLost || f.kind == faultReset) && strings.HasSuffix(rec.path, "/workspace/delete")
+	}},
+	// A version the other command's CreateVersion replaced once this one's lease lapsed, or, with
+	// the lock off or forced, at once: the operations this command records are rejected.
+	{"no-exclusion-without-lock", regexp.MustCompile(`: parent version \d+ is not in progress`), func(run *interleavingRun, _ *requestFault, _ stepRecord) bool {
+		return run.lockOff
+	}},
+	{"by design: --force-lock", regexp.MustCompile(`: parent version \d+ is not in progress`), func(run *interleavingRun, _ *requestFault, _ stepRecord) bool {
+		return run.forced()
+	}},
 	// The release of the lock deletes it; the connection resets after the delete was applied, the
 	// SDK sends it again on its own, and the 404 fails the command, which did all its work and
 	// released the lock. retry.DeleteWith takes a 404 as success only for a repeat it made itself.

@@ -848,6 +848,18 @@ func kindBugs(run *interleavingRun, kinds []string) []string {
 	for i, kind := range kinds {
 		out[i] = knownBug(run, kind)
 	}
+	// A job in the workspace that no deployment records is what a duplicate leaves, so it has the
+	// duplicate's bug.
+	for i, kind := range kinds {
+		if out[i] != "" || !strings.HasPrefix(kind, "history census: is in the workspace") {
+			continue
+		}
+		for j, other := range kinds {
+			if out[j] != "" && strings.HasPrefix(other, "duplicate resource") {
+				out[i] = out[j]
+			}
+		}
+	}
 	return out
 }
 
@@ -869,8 +881,7 @@ func knownBug(run *interleavingRun, kind string) string {
 // runKnownBugs returns the known bugs that explain every kind, or "" if one is not explained.
 func runKnownBugs(run *interleavingRun, kinds []string) string {
 	var bugs []string
-	for _, kind := range kinds {
-		found := knownBug(run, kind)
+	for _, found := range kindBugs(run, kinds) {
 		if found == "" {
 			return ""
 		}
