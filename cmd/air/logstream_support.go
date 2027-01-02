@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/databricks/cli/cmd/root"
 )
 
 // seenRecord keys the dedup set. Older responses without record IDs fall back
@@ -267,6 +269,25 @@ func printTerminalEvent(out io.Writer, runID, status, dashboardURL string) {
 	fmt.Fprintln(out, string(b))
 }
 
+func printLogInterruption(out io.Writer, req logRequest) error {
+	runID := strconv.FormatInt(req.runID, 10)
+	resume := followLogsCommand(req)
+	// The interruption is one record in the JSONL log stream.
+	if err := json.NewEncoder(out).Encode(errorEnvelope{
+		V:  envelopeVersion,
+		TS: time.Now().UTC().Format(time.RFC3339),
+		Error: jsonError{
+			Code:    codeInterrupted,
+			Kind:    "PERMANENT",
+			Message: fmt.Sprintf("Stopped streaming logs for run %s locally. To reconnect, use\n  %s", runID, resume),
+			Details: errorDetails{RunID: runID, ResumeCommand: resume},
+		},
+	}); err != nil {
+		return err
+	}
+	return root.ErrAlreadyPrinted
+}
+
 const (
 	missingRequirementsNoticePrefix = "No co-located requirements.yaml at "
 	missingRequirementsNoticeSuffix = "; skipping requirements.yaml install."
@@ -358,14 +379,24 @@ func emitNoLogs(out io.Writer, req logRequest, status logRunStatus) {
 	emitLogMessage(out, req, msg)
 }
 
-// followLogsCommand is the air logs command that follows req's run, keeping
-// --node but not --retry: following streams the latest retry.
+// followLogsCommand keeps the output format and retry when reconnecting.
+// Snapshot guidance starts a text stream on the latest retry.
 func followLogsCommand(req logRequest) string {
-	cmd := airLogsCommand(req.profile, strconv.FormatInt(req.runID, 10))
-	if req.nodeSet {
-		cmd += fmt.Sprintf(" --node %d", req.node)
+	var options []string
+	if req.jsonOutput && !req.printOnce {
+		options = append(options, "-o", "json")
 	}
-	return cmd
+	if req.nodeSet {
+		options = append(options, "--node", strconv.Itoa(req.node))
+	}
+	if req.attemptSet && !req.printOnce {
+		options = append(options, "--retry", strconv.Itoa(req.attempt))
+	}
+	runID := strconv.FormatInt(req.runID, 10)
+	if req.printOnce {
+		return strings.Join(append([]string{airLogsCommand(req.profile, runID)}, options...), " ")
+	}
+	return airLogsCommand(req.profile, runID, options...)
 }
 
 // emitLogMessage writes a no-logs message as text, or as a JSONL ERROR under --json.

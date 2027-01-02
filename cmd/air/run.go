@@ -22,7 +22,6 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/shellquote"
-	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
@@ -405,6 +404,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			attempt:           -1,
 			tailLines:         -1,
 			jsonOutput:        jsonOut,
+			profile:           w.Config.Profile,
 			maxRetries:        &maxRetries,
 			retryTracker:      newRetryTracker(logRunStatus{}),
 			preemptionTracker: newLogPreemptionTracker(w),
@@ -431,7 +431,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			fmt.Fprintln(out)
 			fmt.Fprintln(out, monitoringMessage)
 			printLogsDivider(ctx, out)
-			return handleWatchResult(out, w.Config.Profile, runIDStr, runLogs(watchCtx, cmd, req))
+			return handleWatchResult(out, req, runLogs(watchCtx, cmd, req))
 		}
 
 		// --json: emit SUBMITTED first (so a consumer sees the run id immediately),
@@ -444,12 +444,17 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			printStatusEvent(out, current, previous)
 		})
 		err = runLogs(watchCtx, cmd, req)
+		if req.interrupted(err) {
+			return printLogInterruption(out, req)
+		}
 
-		// Re-resolve the run for the closing envelope. STATUS events only fire on
-		// the Bricklens path, so the terminal status must come from the run's
-		// actual state — correct whether Bricklens or the MLflow fallback served
-		// the logs.
-		printTerminalEvent(out, runIDStr, watchTerminalStatus(ctx, w, req), dashboardURL)
+		// Re-resolve the run for the closing envelope. A STATUS event can precede
+		// the final result or be absent when MLflow serves a log snapshot.
+		status, statusErr := req.resolveStatus(watchCtx, w)
+		if req.interrupted(statusErr) {
+			return printLogInterruption(out, req)
+		}
+		printTerminalEvent(out, runIDStr, status.displayState(), dashboardURL)
 		return err
 	}
 
@@ -480,8 +485,8 @@ func loadComputeOptionsForHelp(cmd *cobra.Command, args []string) []computeOptio
 	return options
 }
 
-func airLogsCommand(profile, runID string) string {
-	return airRunCommand(profile, "logs", shellquote.BashArg(runID), "--follow")
+func airLogsCommand(profile, runID string, options ...string) string {
+	return airRunCommand(profile, append([]string{"logs", shellquote.BashArg(runID), "--follow"}, options...)...)
 }
 
 func airGetCommand(profile, runID string) string {
@@ -560,7 +565,7 @@ func printPostSubmitGuidance(out io.Writer, profile, runID string) {
 
 // notifyInterrupt returns a context canceled on the first interrupt (Ctrl-C), or
 // on the first of the extra signals, which lets the log stream unwind and print
-// resume guidance via handleWatchResult; the CLI root installs no signal handler
+// resume guidance. The CLI root installs no signal handler
 // of its own. `air ssh` also passes SIGHUP and SIGTERM, as client.Run catches
 // them, so a closed terminal or a kill still deletes the session's scope and
 // cancels a run nobody connected to. The caller must defer the returned stop.
@@ -588,7 +593,7 @@ func notifyInterrupt(parent context.Context, extra ...os.Signal) (context.Contex
 	return ctx, cancel
 }
 
-func handleWatchResult(out io.Writer, profile, runID string, err error) error {
+func handleWatchResult(out io.Writer, req logRequest, err error) error {
 	if !errors.Is(err, context.Canceled) {
 		return err
 	}
@@ -597,10 +602,10 @@ func handleWatchResult(out io.Writer, profile, runID string, err error) error {
 	fmt.Fprintln(out, "Streaming logs interrupted.")
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, "To check status:")
-	fmt.Fprintln(out, airGetCommand(profile, runID))
+	fmt.Fprintln(out, airGetCommand(req.profile, strconv.FormatInt(req.runID, 10)))
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, "To resume streaming logs:")
-	fmt.Fprintln(out, airLogsCommand(profile, runID))
+	fmt.Fprintln(out, followLogsCommand(req))
 	return root.ErrAlreadyPrinted
 }
 
@@ -627,15 +632,4 @@ func printLogsDivider(ctx context.Context, out io.Writer) {
 	side := max((logsDividerWidth-utf8.RuneCountInString(label))/2, 0)
 	rule := strings.Repeat("─", side) + label + strings.Repeat("─", side)
 	fmt.Fprintln(out, p.N7.Render(rule))
-}
-
-// watchTerminalStatus resolves a watched run's final display state for the
-// closing --watch envelope. The run is terminal once streaming returns; if the
-// status can't be re-fetched, "UNKNOWN" is reported rather than guessing.
-func watchTerminalStatus(ctx context.Context, w *databricks.WorkspaceClient, req logRequest) string {
-	status, err := req.resolveStatus(ctx, w)
-	if err != nil {
-		return "UNKNOWN"
-	}
-	return status.displayState()
 }
