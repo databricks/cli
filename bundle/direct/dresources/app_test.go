@@ -19,6 +19,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -969,4 +970,46 @@ func TestAppDoUpdate_DeploysOnceComputeLeavesStarting(t *testing.T) {
 	assert.Equal(t, 0, compute.starts)
 	// appdeploy.Deploy repeats the deployment once on its own; the third follows the wait.
 	assert.Equal(t, 3, deploys)
+}
+
+// Neither case runs in the acceptance tests: the test server returns compute_type, which
+// older workspaces drop, and their workspaces have no spaces.
+func TestAppOverrideChangeDesc_ComputeType(t *testing.T) {
+	tests := []struct {
+		name       string
+		change     ChangeDesc
+		space      string
+		wantAction deployplan.ActionType
+		wantReason string
+	}{
+		{
+			// An older workspace drops compute_type, so an app deployed with PROVISIONED
+			// reads back without it.
+			name:       "PROVISIONED on a workspace that drops it",
+			change:     ChangeDesc{Old: apps.AppComputeTypeProvisioned, New: apps.AppComputeTypeProvisioned},
+			wantAction: deployplan.Skip,
+			wantReason: deployplan.ReasonBackendDefault,
+		},
+		{
+			// In a space an unset compute_type is a micro app, not PROVISIONED.
+			name:       "PROVISIONED removed in a space",
+			change:     ChangeDesc{Old: apps.AppComputeTypeProvisioned, Remote: apps.AppComputeTypeProvisioned},
+			space:      "my-space",
+			wantAction: deployplan.Recreate,
+			wantReason: "immutable",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := structpath.MustParsePath("compute_type")
+			change := tt.change
+			change.Action = deployplan.Recreate
+			change.Reason = "immutable"
+			remote := &AppRemote{Name: "app", Space: tt.space}
+
+			require.NoError(t, (&ResourceApp{}).OverrideChangeDesc(t.Context(), path, &change, remote))
+			assert.Equal(t, tt.wantAction, change.Action)
+			assert.Equal(t, tt.wantReason, change.Reason)
+		})
+	}
 }

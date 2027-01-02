@@ -428,10 +428,9 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 		}
 	}
 
-	// The test workspaces accept compute_type and drop it: no read returns it, nor
-	// effective_compute_type (seen on AWS, 2026-12-22).
-	app.ComputeType = ""
-	app.ForceSendFields = slices.DeleteFunc(app.ForceSendFields, func(f string) bool { return f == "ComputeType" })
+	// The fake keeps compute_type as newer workspaces do, which return the value the client set
+	// (seen on AWS, 2026-12-31); older ones drop it, and with it effective_compute_type, which
+	// the fake leaves out (seen on AWS, 2026-12-22).
 
 	// A no_compute app is created without running compute, so on cloud it
 	// reports an UNAVAILABLE application status until it is started.
