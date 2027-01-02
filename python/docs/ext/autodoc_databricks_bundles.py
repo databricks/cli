@@ -262,6 +262,9 @@ rewrite_aliases = {
     "databricks.bundles.core._variable._T": "databricks.bundles.core.T",
     "databricks.bundles.core._diagnostics._T": "databricks.bundles.core.T",
     "databricks.bundles.core._resource_mutator._T": "databricks.bundles.core.T",
+    # Sphinx 9 retries a class reference it cannot find as an attribute, so the
+    # builtin would link to the `type` fields of the resource classes instead.
+    "type": "python:type",
 }
 
 # use dataclasses instead of typed dicts used in databricks.bundles.core

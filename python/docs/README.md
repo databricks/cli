@@ -16,7 +16,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory python/docs/_output
 ```
 
 Open `http://127.0.0.1:8000/`. The task runs the documentation extension tests on
-Python 3.12, treats Sphinx warnings as errors, and runs the executable Python
+Python 3.13, treats Sphinx warnings as errors, and runs the executable Python
 examples with the doctest builder. These examples create configuration objects
 only; they do not contact a workspace or deploy resources.
 
@@ -32,7 +32,7 @@ to the live site.
 To check external links, from `python/` run:
 
 ```sh
-uv run --python 3.12 --frozen sphinx-build -b linkcheck -d docs/_build/doctrees/linkcheck docs docs/_build/linkcheck --keep-going -W
+uv run --python 3.13 --frozen sphinx-build -b linkcheck -d docs/_build/doctrees/linkcheck docs docs/_build/linkcheck --keep-going -W
 ```
 
 Review failures rather than ignoring whole domains: an HTTP error can mean a dead
@@ -70,7 +70,7 @@ that site or changing its published entry points, and then removes
 
 `.readthedocs.yaml` at the repository root uses the
 [v2 configuration format](https://docs.readthedocs.com/platform/stable/config-file/v2.html).
-It builds `python/docs/conf.py` with Python 3.12. A
+It builds `python/docs/conf.py` with Python 3.13. A
 [`post_install` build hook](https://docs.readthedocs.com/platform/stable/build-customization.html)
 installs uv 0.6.5, matching Python CI, then syncs the `docs` dependency group from
 the committed `python/uv.lock` into RTD's virtual environment. `--frozen` prevents
@@ -79,7 +79,8 @@ Sphinx and its transitive dependencies have one source of pins, so ordinary
 Dependabot lock updates need no separate requirements-file update.
 
 The `docs` group contains Sphinx and Alabaster without unrelated development
-tools. Both `dev` and `docs` install by default for local builds, keeping the
+tools, and installs only on Python 3.13 or later, which Sphinx 9.2 needs. Both
+`dev` and `docs` install by default for local builds, keeping the
 task commands unchanged. RTD uses `--only-group docs`; the Sphinx configuration
 imports the package directly from the local `python/` source tree. Import paths
 are resolved from `conf.py`, so building from the repository root or from
