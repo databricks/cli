@@ -1,4 +1,9 @@
 
+=== Before the first deploy there is no deployment
+
+>>> [CLI] bundle destroy --auto-approve
+No active deployment found to destroy!
+
 >>> [CLI] bundle deploy
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/files...
@@ -7,22 +12,45 @@ Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+Destroy: 1 deleted
+
+=== The job is deleted
+
+>>> musterr [CLI] jobs get "[FOO_ID]"
+Error: Job [FOO_ID] does not exist.
+
+=== The remote state is deleted
+
+>>> musterr MSYS_NO_PATHCONV=1 [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json"
+Error: Path (/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json) doesn't exist.
+
+=== A second destroy finds no deployment
+
+>>> [CLI] bundle destroy --auto-approve
 No active deployment found to destroy!
 
-=== The job still exists
+=== A local state alone is not a deployment
 
->>> [CLI] jobs get "[FOO_ID]" | gron.py | grep settings.name
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace delete "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json"
+
+>>> [CLI] bundle destroy --auto-approve
+No active deployment found to destroy!
+
+>>> [CLI] jobs get "[FOO_ID_2]" | gron.py | grep 'settings.name'
 json.settings.name = "test-job-[UNIQUE_NAME]";
-
-=== Destroy deletes the job once root_path exists
-
->>> MSYS_NO_PATHCONV=1 [CLI] workspace mkdirs "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default"
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.foo
-
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
 Destroy: 1 deleted
 

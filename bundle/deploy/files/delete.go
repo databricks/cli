@@ -17,13 +17,30 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
-type delete struct{}
+type delete struct {
+	rootExists bool
+}
 
 func (m *delete) Name() string {
 	return "files.Delete"
 }
 
 func (m *delete) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	if m.rootExists {
+		if diags := deleteRoot(ctx, b); diags.HasError() {
+			return diags
+		}
+	}
+
+	// Clean up sync snapshot file
+	err := deleteSnapshotFile(ctx, b)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	return nil
+}
+
+func deleteRoot(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// A retry that finds the directory gone succeeds: the earlier attempt may have deleted it
 	// before its response was lost.
 	attempted := false
@@ -44,12 +61,6 @@ func (m *delete) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	}
 
 	removeBundleNameDir(ctx, b)
-
-	// Clean up sync snapshot file
-	err = deleteSnapshotFile(ctx, b)
-	if err != nil {
-		return diag.FromErr(err)
-	}
 	return nil
 }
 
@@ -116,6 +127,9 @@ func deleteSnapshotFile(ctx context.Context, b *bundle.Bundle) error {
 	return nil
 }
 
-func Delete() bundle.Mutator {
-	return &delete{}
+// Delete removes the deployment's files. rootExists is false for a deployment that never
+// created root_path (its file, artifact and state paths are all outside it): there is no
+// root directory to delete then.
+func Delete(rootExists bool) bundle.Mutator {
+	return &delete{rootExists: rootExists}
 }

@@ -1,0 +1,42 @@
+
+=== Deploy, then keep the state only in deployment history
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace import "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json" --file .databricks/service-marker.json --format RAW --overwrite
+
+=== A failed delete of the state file stops destroy before the deployment record goes
+
+>>> fault.py --body-contains state/resources.json 'POST /api/2.0/workspace/delete' 400 0 1
+
+>>> musterr [CLI] bundle destroy --auto-approve 2>&1 | contains.py "Fault injected by test." > /dev/null
+
+=== Destroy again deletes the state file with its marker
+
+>>> [CLI] bundle destroy --auto-approve
+Destroy: 0 deleted
+
+>>> musterr MSYS_NO_PATHCONV=1 [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json"
+Error: Path (/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json) doesn't exist.
+
+=== A new deployment starts cleanly
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+Destroy: 1 deleted

@@ -38,7 +38,7 @@ func TestApprovalForDestroyQuietWhilePrompting(t *testing.T) {
 	b := &bundle.Bundle{Quiet: bundle.QuietAll}
 	b.Config.Workspace.RootPath = "/Workspace/Users/me/.bundle/x"
 
-	approved, err := approvalForDestroy(ctx, b, plan)
+	approved, err := approvalForDestroy(ctx, b, plan, true)
 	require.NoError(t, err)
 	assert.True(t, approved)
 
@@ -140,4 +140,48 @@ func TestRemoveEmptyDirsDepthLimit(t *testing.T) {
 	// Entering past the cap trips the guard without building a pathological tree.
 	_, err := removeEmptyDirs(t.TempDir(), maxStateDirDepth+1)
 	assert.ErrorContains(t, err, "nesting exceeds")
+}
+
+func TestStatePathOutsideRoot(t *testing.T) {
+	for _, tc := range []struct {
+		root, state string
+		outside     bool
+	}{
+		{
+			root:  "/Workspace/a/b",
+			state: "/Workspace/a/b/state",
+		},
+		{
+			root:  "/Workspace/a/b/",
+			state: "/Workspace/a/b/state",
+		},
+		{
+			root:  "/Workspace/a//b",
+			state: "/Workspace/a/b/state",
+		},
+		{
+			root:  "/Workspace/a/b",
+			state: "/Workspace/a/b",
+		},
+		{
+			root:    "/Workspace/a/b",
+			state:   "/Workspace/a/bc/state",
+			outside: true,
+		},
+		{
+			root:    "/Workspace/a/b",
+			state:   "/Workspace/a",
+			outside: true,
+		},
+		{
+			root:    "/Workspace/a/b",
+			state:   "/Workspace/c/state",
+			outside: true,
+		},
+	} {
+		b := &bundle.Bundle{}
+		b.Config.Workspace.RootPath = tc.root
+		b.Config.Workspace.StatePath = tc.state
+		assert.Equal(t, tc.outside, statePathOutsideRoot(b), "root=%s state=%s", tc.root, tc.state)
+	}
 }

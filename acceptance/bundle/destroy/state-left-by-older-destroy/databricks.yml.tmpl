@@ -1,0 +1,11 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+# Files go under root_path; only the state is outside it.
+workspace:
+  state_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/custom-state-$UNIQUE_NAME
+
+resources:
+  jobs:
+    foo:
+      name: test-job-$UNIQUE_NAME

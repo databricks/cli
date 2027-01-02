@@ -1,0 +1,22 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+STATE_DIR="/Workspace/Users/${CURRENT_USER_NAME}/.bundle/custom-paths-${UNIQUE_NAME}/state"
+
+title "Deploy, then keep the state only in deployment history"
+trace $CLI bundle deploy
+print_state.py --no-dms | jq '.features += {"deployment_history": {}} | del(.features.deployment_history_shadow) | .state = {}' > .databricks/service-marker.json
+trace MSYS_NO_PATHCONV=1 $CLI workspace import "${STATE_DIR}/resources.json" --file .databricks/service-marker.json --format RAW --overwrite
+rm -rf .databricks
+
+title "A failed delete of the state file stops destroy before the deployment record goes"
+trace fault.py --body-contains state/resources.json 'POST /api/2.0/workspace/delete' 400 0 1
+trace musterr $CLI bundle destroy --auto-approve 2>&1 | contains.py "Fault injected by test." > /dev/null
+
+title "Destroy again deletes the state file with its marker"
+trace $CLI bundle destroy --auto-approve
+trace musterr MSYS_NO_PATHCONV=1 $CLI workspace get-status "${STATE_DIR}/resources.json"
+
+title "A new deployment starts cleanly"
+trace $CLI bundle deploy
+trace $CLI bundle plan
+trace $CLI bundle destroy --auto-approve

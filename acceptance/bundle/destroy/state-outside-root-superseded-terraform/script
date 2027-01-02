@@ -1,0 +1,18 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+STATE_DIR="/Workspace/Users/${CURRENT_USER_NAME}/.bundle/custom-paths-${UNIQUE_NAME}/state"
+
+trace $CLI bundle deploy
+JOB_ID=$(read_id.py foo)
+
+title "A terraform state that a migration superseded is still at state_path"
+LINEAGE=$(MSYS_NO_PATHCONV=1 $CLI workspace export "${STATE_DIR}/resources.json" | jq -r .lineage)
+echo "{\"version\": 4, \"serial\": 0, \"lineage\": \"$LINEAGE\", \"resources\": []}" > "$TEST_TMP_DIR/terraform.tfstate"
+trace MSYS_NO_PATHCONV=1 $CLI workspace import "${STATE_DIR}/terraform.tfstate" --file "$TEST_TMP_DIR/terraform.tfstate" --format AUTO
+rm "$TEST_TMP_DIR/terraform.tfstate"
+rm -f "$OUT_REQUESTS"
+
+title "Destroy deletes the superseded state first and the newest state last"
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py //workspace/delete --del-field headers --oneline | jq -c '.body.path' | grep -E "resources.json|terraform.tfstate"
+trace musterr $CLI jobs get "$JOB_ID"

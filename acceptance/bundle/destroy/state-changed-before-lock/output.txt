@@ -1,0 +1,37 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A deploy lands after destroy read the state, before it took the lock
+
+>>> musterr [CLI] bundle destroy --auto-approve
+Error: the deployment state at /Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state changed after it was read, likely by a concurrent deploy; run the command again
+
+
+=== Nothing was deleted
+
+>>> [CLI] jobs get "[FOO_ID]" | gron.py | grep 'settings.name'
+json.settings.name = "test-job-[UNIQUE_NAME]";
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json" | gron.py | grep 'json.serial'
+json.serial = 2;
+
+=== Destroy again reads the new state
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+Destroy: 1 deleted
+
+>>> musterr [CLI] jobs get "[FOO_ID]"
+Error: Job [FOO_ID] does not exist.
+
+=== It deletes only the state file the deployment wrote
+
+>>> print_requests.py //workspace/delete --del-field headers --oneline | jq -c '.body.path' | grep -E "resources.json|terraform.tfstate"
+"/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json"

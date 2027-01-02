@@ -7,13 +7,16 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/deploy/files"
 	"github.com/databricks/cli/bundle/deploy/lock"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/statemgmt"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
@@ -23,19 +26,52 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
-func assertRootPathExists(ctx context.Context, b *bundle.Bundle) (bool, error) {
+func remotePathExists(ctx context.Context, b *bundle.Bundle, workspacePath string) (bool, error) {
 	w := b.WorkspaceClient(ctx)
 	// The read has no side effects, so a transient failure is safe to replay instead of failing destroy.
 	_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*workspace.ObjectInfo, error) {
-		return w.Workspace.GetStatusByPath(ctx, b.Config.Workspace.RootPath)
+		return w.Workspace.GetStatusByPath(ctx, workspacePath)
 	})
 
 	if aerr, ok := errors.AsType[*apierr.APIError](err); ok && aerr.StatusCode == http.StatusNotFound {
-		log.Infof(ctx, "Root path does not exist: %s", b.Config.Workspace.RootPath)
+		log.Infof(ctx, "Path does not exist: %s", workspacePath)
 		return false, nil
 	}
 
-	return true, err
+	return err == nil, err
+}
+
+// deploymentExists reports whether root_path exists, and whether a deployment exists at all.
+// When file_path, artifact_path and state_path are all outside root_path, a deploy never creates
+// root_path; such a deployment exists while state_path holds a state file. A successful destroy
+// deletes that file. One that lists no resources (left by a deploy that removed every resource, or
+// by a destroy that stopped partway) is still a deployment: destroy then just cleans up. A local
+// state alone does not count: it can be left
+// over from another bundle that used this directory. When any of these paths is under root_path,
+// a missing root_path was deleted, and a state left at an outside state_path (older CLIs did not
+// remove it) is not acted on.
+func deploymentExists(ctx context.Context, b *bundle.Bundle, stateDesc *statemgmt.StateDesc) (rootExists, exists bool, err error) {
+	rootExists, err = remotePathExists(ctx, b, b.Config.Workspace.RootPath)
+	if err != nil || rootExists {
+		return rootExists, rootExists, err
+	}
+	ws := b.Config.Workspace
+	allOutsideRoot := isOutside(ws.RootPath, ws.StatePath) && isOutside(ws.RootPath, ws.FilePath) && isOutside(ws.RootPath, ws.ArtifactPath)
+	exists = allOutsideRoot && stateDesc.HasRemoteState()
+	return false, exists, nil
+}
+
+// statePathOutsideRoot reports whether state_path is outside root_path, so deleting
+// root_path does not delete the remote state.
+func statePathOutsideRoot(b *bundle.Bundle) bool {
+	return isOutside(b.Config.Workspace.RootPath, b.Config.Workspace.StatePath)
+}
+
+// isOutside reports whether workspace path p is neither dir nor under it.
+func isOutside(dir, p string) bool {
+	dir = path.Clean(dir)
+	p = path.Clean(p)
+	return p != dir && !strings.HasPrefix(p, dir+"/")
 }
 
 // logPipelineDeleteApproval prints the pipeline deletions. If cascade_on_destroy is true, we will include
@@ -75,7 +111,7 @@ func logPipelineDeleteApproval(ctx context.Context, b *bundle.Bundle, actions []
 	return nil
 }
 
-func approvalForDestroy(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) (bool, error) {
+func approvalForDestroy(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, rootExists bool) (bool, error) {
 	deleteActions := plan.GetActions()
 
 	// Deletes that only clean up the state (already gone remotely, or no delete
@@ -116,7 +152,7 @@ func approvalForDestroy(ctx context.Context, b *bundle.Bundle, plan *deployplan.
 		return false, err
 	}
 
-	if !quiet {
+	if !quiet && rootExists {
 		cmdio.LogString(ctx, "All files and directories at the following location will be deleted: "+b.Config.Workspace.RootPath)
 		cmdio.LogString(ctx, "")
 	}
@@ -153,7 +189,7 @@ func logDestroySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	}
 }
 
-func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
+func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, stateDesc *statemgmt.StateDesc, rootExists bool) {
 	// Ensure the destroy summary is printed even on error, since partial deletions
 	// may have succeeded.
 	defer logDestroySummary(ctx, b, plan)
@@ -162,17 +198,40 @@ func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, b.Config.Workspace.CurrentUser.UserName, false)
 
 	// Flush WAL to local state file before deleting remote files.
-	// Warn instead of hard-error: resources are already deleted, so proceed
-	// with file cleanup regardless of whether state flush succeeds.
+	// With state_path under root_path, a failed flush only warns: the resources are already
+	// deleted and deleting root_path removes the remote state too, so cleanup proceeds.
+	// With state_path outside root_path, the remote state is deleted separately below, so a
+	// failed flush fails the destroy before that, keeping both states for a rerun.
+	stateOutsideRoot := statePathOutsideRoot(b)
 	if _, err := b.DeploymentBundle.StateDB.Finalize(ctx); err != nil {
-		diags := diag.WarningFromErr(err)
-		if len(diags) > 0 {
-			logdiag.LogDiag(ctx, diags[0])
+		if stateOutsideRoot {
+			logdiag.LogError(ctx, err)
+		} else {
+			diags := diag.WarningFromErr(err)
+			if len(diags) > 0 {
+				logdiag.LogDiag(ctx, diags[0])
+			}
 		}
 	}
 
 	if logdiag.HasError(ctx) {
 		return
+	}
+
+	// The state files are this deployment's own; deleting them mirrors deleting the state under
+	// root_path, so a later destroy finds no deployment and a deploy starts a new one. They go
+	// before the deployment record below: with deployment history, the remote state carries the
+	// history marker, and a marker left after its record is gone would block the next deploy. If
+	// this fails, the remote state that is left keeps the destroy discoverable, so a rerun proceeds
+	// and finishes the cleanup. If a step after it fails, a rerun still finds the deployment through
+	// root_path when root_path exists. When root_path was never created, a rerun finds no
+	// deployment, and an empty deployment history record can be left behind; it lists no resources
+	// and blocks nothing.
+	if stateOutsideRoot {
+		if err := statemgmt.DeleteRemoteState(ctx, b, stateDesc); err != nil {
+			logdiag.LogError(ctx, err)
+			return
+		}
 	}
 
 	if b.DeploymentBundle.StateDB.RecordsHistory() {
@@ -199,7 +258,7 @@ func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 		}
 	}
 
-	bundle.ApplyContext(ctx, b, files.Delete())
+	bundle.ApplyContext(ctx, b, files.Delete(rootExists))
 
 	if logdiag.HasError(ctx) {
 		return
@@ -278,10 +337,10 @@ func removeEmptyDirs(dir string, depth int) (bool, error) {
 }
 
 // The destroy phase deletes artifacts and resources.
-func Destroy(ctx context.Context, b *bundle.Bundle) {
+func Destroy(ctx context.Context, b *bundle.Bundle, stateDesc *statemgmt.StateDesc) {
 	log.Info(ctx, "Phase: destroy")
 
-	ok, err := assertRootPathExists(ctx, b)
+	rootExists, ok, err := deploymentExists(ctx, b, stateDesc)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return
@@ -295,6 +354,17 @@ func Destroy(ctx context.Context, b *bundle.Bundle) {
 	bundle.ApplyContext(ctx, b, lock.Acquire(lock.GoalDestroy))
 	if logdiag.HasError(ctx) {
 		return
+	}
+
+	// The state was read before the lock. A deploy that finished in between would have its new
+	// resources dropped when the remote state is deleted, so check the state again under the lock.
+	// (With state_path under root_path, deleting root_path drops them the same way; not covered yet.)
+	if statePathOutsideRoot(b) {
+		if err := statemgmt.CheckRemoteStateUnchanged(ctx, b, stateDesc); err != nil {
+			bundle.ApplyContext(ctx, b, lock.Release(lock.GoalDestroy))
+			logdiag.LogError(ctx, err)
+			return
+		}
 	}
 
 	// DMS recording of this destroy: the version is created after approval, so a canceled
@@ -330,7 +400,7 @@ func Destroy(ctx context.Context, b *bundle.Bundle) {
 		return
 	}
 
-	hasApproval, err := approvalForDestroy(ctx, b, plan)
+	hasApproval, err := approvalForDestroy(ctx, b, plan, rootExists)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return
@@ -339,7 +409,8 @@ func Destroy(ctx context.Context, b *bundle.Bundle) {
 	if hasApproval {
 		// Approved. A destroy that migrated from terraform runs on the in-memory migrated (direct)
 		// state, destroyCore removes the local state files (both engines'), and files.Delete
-		// removes the remote one. There is no separate remote push as in deploy's CommitMigration
+		// removes the remote one (destroyCore deletes it when state_path is outside root_path).
+		// There is no separate remote push as in deploy's CommitMigration
 		// - the resources are about to be deleted - and a destroy-only migration is not adoption
 		// worth recording.
 		migrating := b.MigratingToDirect
@@ -378,7 +449,7 @@ func Destroy(ctx context.Context, b *bundle.Bundle) {
 				log.Warnf(ctx, "Could not record deployment history for this destroy: %s", err)
 			}
 		}
-		destroyCore(ctx, b, plan)
+		destroyCore(ctx, b, plan, stateDesc, rootExists)
 	} else {
 		// A prepared terraform→direct migration lives only in memory (nothing durable was
 		// written), so a declined destroy just drops it and leaves the terraform state on

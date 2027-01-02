@@ -1,18 +1,40 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
-BUNDLES_DIR="/Workspace/Users/${CURRENT_USER_NAME}/.bundle"
+CUSTOM_DIR="/Workspace/Users/${CURRENT_USER_NAME}/.bundle/custom-paths-${UNIQUE_NAME}"
+
+SAVED_STATE="$TEST_TMP_DIR/resources.json"
 
 cleanup() {
-    title "Destroy deletes the job once root_path exists"
-    trace MSYS_NO_PATHCONV=1 $CLI workspace mkdirs "${BUNDLES_DIR}/test-bundle-${UNIQUE_NAME}/default"
+    # A step below removes the remote state; put it back first, so this destroy finds the job.
+    if [ -f "$SAVED_STATE" ]; then
+        MSYS_NO_PATHCONV=1 $CLI workspace import "${CUSTOM_DIR}/state/resources.json" --file "$SAVED_STATE" --format RAW --overwrite
+        rm "$SAVED_STATE"
+    fi
     trace $CLI bundle destroy --auto-approve
-    trace MSYS_NO_PATHCONV=1 $CLI workspace delete "${BUNDLES_DIR}/custom-paths-${UNIQUE_NAME}" --recursive
+    trace MSYS_NO_PATHCONV=1 $CLI workspace delete "${CUSTOM_DIR}" --recursive
 }
 trap cleanup EXIT
+
+title "Before the first deploy there is no deployment"
+trace $CLI bundle destroy --auto-approve
 
 trace $CLI bundle deploy
 JOB_ID=$(read_id.py foo)
 trace $CLI bundle destroy --auto-approve
 
-title "The job still exists"
-trace $CLI jobs get "$JOB_ID" | gron.py | grep settings.name
+title "The job is deleted"
+trace musterr $CLI jobs get "$JOB_ID"
+
+title "The remote state is deleted"
+trace musterr MSYS_NO_PATHCONV=1 $CLI workspace get-status "${CUSTOM_DIR}/state/resources.json"
+
+title "A second destroy finds no deployment"
+trace $CLI bundle destroy --auto-approve
+
+title "A local state alone is not a deployment"
+trace $CLI bundle deploy
+JOB_ID=$(read_id.py foo)
+MSYS_NO_PATHCONV=1 $CLI workspace export "${CUSTOM_DIR}/state/resources.json" > "$SAVED_STATE"
+trace MSYS_NO_PATHCONV=1 $CLI workspace delete "${CUSTOM_DIR}/state/resources.json"
+trace $CLI bundle destroy --auto-approve
+trace $CLI jobs get "$JOB_ID" | gron.py | grep 'settings.name'
