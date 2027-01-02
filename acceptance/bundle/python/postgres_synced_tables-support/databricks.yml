@@ -1,0 +1,18 @@
+bundle:
+  name: my_project
+
+sync: {paths: []}
+
+python:
+  resources:
+    - "resources:load_resources"
+  mutators:
+    - "mutators:update_postgres_synced_table"
+
+resources:
+  postgres_synced_tables:
+    my_postgres_synced_table_1:
+      synced_table_id: "lakebase.public.trips_1"
+      source_table_full_name: "main.raw.trips"
+      primary_key_columns: ["id"]
+      scheduling_policy: "SNAPSHOT"

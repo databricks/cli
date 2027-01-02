@@ -39,7 +39,7 @@ func TestPreviewTagCoversAllStages(t *testing.T) {
 }
 
 func TestOverrideLaunchStage(t *testing.T) {
-	const overridden = "github.com/databricks/cli/bundle/config/resources.PostgresProject"
+	const overridden = "github.com/databricks/cli/bundle/config/resources.ZeroOpsAgent"
 	tests := []struct {
 		name     string
 		typePath string

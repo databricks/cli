@@ -42,6 +42,14 @@ __all__ = [
     model_service_mutator,
     model_serving_endpoint_mutator,
     pipeline_mutator,
+    postgres_branch_mutator,
+    postgres_catalog_mutator,
+    postgres_database_mutator,
+    postgres_endpoint_mutator,
+    postgres_project_mutator,
+    postgres_role_mutator,
+    postgres_snapshot_schedule_mutator,
+    postgres_synced_table_mutator,
     quality_monitor_mutator,
     registered_model_mutator,
     schema_mutator,
@@ -123,6 +131,14 @@ class Resources:
     def add_model_service(self, resource_name: str, model_service: ModelServiceParam, *, location: Union[Location, None] = None) -> None
     def add_model_serving_endpoint(self, resource_name: str, model_serving_endpoint: ModelServingEndpointParam, *, location: Union[Location, None] = None) -> None
     def add_pipeline(self, resource_name: str, pipeline: PipelineParam, *, location: Union[Location, None] = None) -> None
+    def add_postgres_branch(self, resource_name: str, postgres_branch: PostgresBranchParam, *, location: Union[Location, None] = None) -> None
+    def add_postgres_catalog(self, resource_name: str, postgres_catalog: PostgresCatalogParam, *, location: Union[Location, None] = None) -> None
+    def add_postgres_database(self, resource_name: str, postgres_database: PostgresDatabaseParam, *, location: Union[Location, None] = None) -> None
+    def add_postgres_endpoint(self, resource_name: str, postgres_endpoint: PostgresEndpointParam, *, location: Union[Location, None] = None) -> None
+    def add_postgres_project(self, resource_name: str, postgres_project: PostgresProjectParam, *, location: Union[Location, None] = None) -> None
+    def add_postgres_role(self, resource_name: str, postgres_role: PostgresRoleParam, *, location: Union[Location, None] = None) -> None
+    def add_postgres_snapshot_schedule(self, resource_name: str, postgres_snapshot_schedule: PostgresSnapshotScheduleParam, *, location: Union[Location, None] = None) -> None
+    def add_postgres_synced_table(self, resource_name: str, postgres_synced_table: PostgresSyncedTableParam, *, location: Union[Location, None] = None) -> None
     def add_quality_monitor(self, resource_name: str, quality_monitor: QualityMonitorParam, *, location: Union[Location, None] = None) -> None
     def add_registered_model(self, resource_name: str, registered_model: RegisteredModelParam, *, location: Union[Location, None] = None) -> None
     def add_resource(self, resource_name: str, resource: Resource, *, location: Union[Location, None] = None) -> None
@@ -161,6 +177,14 @@ class Resources:
     @property model_serving_endpoints -> dict[str, ModelServingEndpoint]
     @property models -> dict[str, MlflowModel]
     @property pipelines -> dict[str, Pipeline]
+    @property postgres_branches -> dict[str, PostgresBranch]
+    @property postgres_catalogs -> dict[str, PostgresCatalog]
+    @property postgres_databases -> dict[str, PostgresDatabase]
+    @property postgres_endpoints -> dict[str, PostgresEndpoint]
+    @property postgres_projects -> dict[str, PostgresProject]
+    @property postgres_roles -> dict[str, PostgresRole]
+    @property postgres_snapshot_schedules -> dict[str, PostgresSnapshotSchedule]
+    @property postgres_synced_tables -> dict[str, PostgresSyncedTable]
     @property quality_monitors -> dict[str, QualityMonitor]
     @property registered_models -> dict[str, RegisteredModel]
     @property schemas -> dict[str, Schema]
@@ -297,6 +321,38 @@ def model_serving_endpoint_mutator(function: Callable) -> ResourceMutator[ModelS
 @overload def pipeline_mutator(function: Callable[[Pipeline], Pipeline]) -> ResourceMutator[Pipeline]
 def pipeline_mutator(function: Callable) -> ResourceMutator[Pipeline]
 
+@overload def postgres_branch_mutator(function: Callable[[Bundle, PostgresBranch], PostgresBranch]) -> ResourceMutator[PostgresBranch]
+@overload def postgres_branch_mutator(function: Callable[[PostgresBranch], PostgresBranch]) -> ResourceMutator[PostgresBranch]
+def postgres_branch_mutator(function: Callable) -> ResourceMutator[PostgresBranch]
+
+@overload def postgres_catalog_mutator(function: Callable[[Bundle, PostgresCatalog], PostgresCatalog]) -> ResourceMutator[PostgresCatalog]
+@overload def postgres_catalog_mutator(function: Callable[[PostgresCatalog], PostgresCatalog]) -> ResourceMutator[PostgresCatalog]
+def postgres_catalog_mutator(function: Callable) -> ResourceMutator[PostgresCatalog]
+
+@overload def postgres_database_mutator(function: Callable[[Bundle, PostgresDatabase], PostgresDatabase]) -> ResourceMutator[PostgresDatabase]
+@overload def postgres_database_mutator(function: Callable[[PostgresDatabase], PostgresDatabase]) -> ResourceMutator[PostgresDatabase]
+def postgres_database_mutator(function: Callable) -> ResourceMutator[PostgresDatabase]
+
+@overload def postgres_endpoint_mutator(function: Callable[[Bundle, PostgresEndpoint], PostgresEndpoint]) -> ResourceMutator[PostgresEndpoint]
+@overload def postgres_endpoint_mutator(function: Callable[[PostgresEndpoint], PostgresEndpoint]) -> ResourceMutator[PostgresEndpoint]
+def postgres_endpoint_mutator(function: Callable) -> ResourceMutator[PostgresEndpoint]
+
+@overload def postgres_project_mutator(function: Callable[[Bundle, PostgresProject], PostgresProject]) -> ResourceMutator[PostgresProject]
+@overload def postgres_project_mutator(function: Callable[[PostgresProject], PostgresProject]) -> ResourceMutator[PostgresProject]
+def postgres_project_mutator(function: Callable) -> ResourceMutator[PostgresProject]
+
+@overload def postgres_role_mutator(function: Callable[[Bundle, PostgresRole], PostgresRole]) -> ResourceMutator[PostgresRole]
+@overload def postgres_role_mutator(function: Callable[[PostgresRole], PostgresRole]) -> ResourceMutator[PostgresRole]
+def postgres_role_mutator(function: Callable) -> ResourceMutator[PostgresRole]
+
+@overload def postgres_snapshot_schedule_mutator(function: Callable[[Bundle, PostgresSnapshotSchedule], PostgresSnapshotSchedule]) -> ResourceMutator[PostgresSnapshotSchedule]
+@overload def postgres_snapshot_schedule_mutator(function: Callable[[PostgresSnapshotSchedule], PostgresSnapshotSchedule]) -> ResourceMutator[PostgresSnapshotSchedule]
+def postgres_snapshot_schedule_mutator(function: Callable) -> ResourceMutator[PostgresSnapshotSchedule]
+
+@overload def postgres_synced_table_mutator(function: Callable[[Bundle, PostgresSyncedTable], PostgresSyncedTable]) -> ResourceMutator[PostgresSyncedTable]
+@overload def postgres_synced_table_mutator(function: Callable[[PostgresSyncedTable], PostgresSyncedTable]) -> ResourceMutator[PostgresSyncedTable]
+def postgres_synced_table_mutator(function: Callable) -> ResourceMutator[PostgresSyncedTable]
+
 @overload def quality_monitor_mutator(function: Callable[[Bundle, QualityMonitor], QualityMonitor]) -> ResourceMutator[QualityMonitor]
 @overload def quality_monitor_mutator(function: Callable[[QualityMonitor], QualityMonitor]) -> ResourceMutator[QualityMonitor]
 def quality_monitor_mutator(function: Callable) -> ResourceMutator[QualityMonitor]
@@ -365,6 +421,14 @@ singular_name=model_provider_service plural_name=model_provider_services resourc
 singular_name=model_service plural_name=model_services resource_type=ModelService
 singular_name=model_serving_endpoint plural_name=model_serving_endpoints resource_type=ModelServingEndpoint
 singular_name=pipeline plural_name=pipelines resource_type=Pipeline
+singular_name=postgres_branch plural_name=postgres_branches resource_type=PostgresBranch
+singular_name=postgres_catalog plural_name=postgres_catalogs resource_type=PostgresCatalog
+singular_name=postgres_database plural_name=postgres_databases resource_type=PostgresDatabase
+singular_name=postgres_endpoint plural_name=postgres_endpoints resource_type=PostgresEndpoint
+singular_name=postgres_project plural_name=postgres_projects resource_type=PostgresProject
+singular_name=postgres_role plural_name=postgres_roles resource_type=PostgresRole
+singular_name=postgres_snapshot_schedule plural_name=postgres_snapshot_schedules resource_type=PostgresSnapshotSchedule
+singular_name=postgres_synced_table plural_name=postgres_synced_tables resource_type=PostgresSyncedTable
 singular_name=quality_monitor plural_name=quality_monitors resource_type=QualityMonitor
 singular_name=registered_model plural_name=registered_models resource_type=RegisteredModel
 singular_name=schema plural_name=schemas resource_type=Schema

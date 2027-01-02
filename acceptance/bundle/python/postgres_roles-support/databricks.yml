@@ -1,0 +1,17 @@
+bundle:
+  name: my_project
+
+sync: {paths: []}
+
+python:
+  resources:
+    - "resources:load_resources"
+  mutators:
+    - "mutators:update_postgres_role"
+
+resources:
+  postgres_roles:
+    my_postgres_role_1:
+      role_id: "test-role-1"
+      parent: "projects/test-project/branches/production"
+      postgres_role: "app_role"
