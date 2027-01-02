@@ -1,0 +1,13 @@
+Badness = "Target default_root: the released CLI deployed the Python monitor's assets_dir as /Workspace/Workspace/Users/[USERNAME]/..., and this CLI keeps planning that path, with a warning; it should be /Workspace/Users/[USERNAME]/.... Fixing it recreates the monitor, so it needs a design (see python/workspace-prefix-doubled)."
+
+Fixtures.cli_1_34 = true
+
+Cloud = false # tests the stored state against the test server
+
+# Local state only, so print_state.py reads what the released CLI wrote.
+EnvMatrix.DMS = [""]
+
+# data_quality_monitors are only in the current version of the wheel
+EnvMatrix.PYDAB_VERSION = ["current"]
+
+Ignore = [".databricks", "LOG.*"]

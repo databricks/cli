@@ -1,0 +1,1 @@
+* Warn about paths that resolve to `/Workspace/Workspace/...` in resources defined or changed in Python, in references through a variable, and in `BUNDLE_VAR_*` and variable-file values. Unlike such paths in `databricks.yml`, they are not rewritten and still resolve with the doubled prefix. ([#9709](https://github.com/databricks/cli/pull/9709))

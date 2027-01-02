@@ -138,6 +138,13 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		ctx,
 		b,
 
+		// Reads (dynamic): resources.* (strings), variables.*.value, workspace.*_path
+		// Warns about "/Workspace" in front of references to paths that already start with it.
+		// For resources added or changed by Python, right before their references resolve.
+		// Static resources come here too, but with their references already resolved,
+		// so they are not warned about twice.
+		mutator.WarnDoubledWorkspacePrefixInResources(),
+
 		// Record on_value_change expressions before variable resolution replaces them.
 		mutator.SnapshotJobRunValueTriggers(),
 

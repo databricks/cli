@@ -23,6 +23,11 @@ def load_resources() -> Resources:
                         "destination": "/Workspace/${workspace.file_path}/init_slash.sh",
                     },
                 },
+                {
+                    "workspace": {
+                        "destination": "/Workspace${var.init_dir}/init_var.sh",
+                    },
+                },
             ],
         },
     )

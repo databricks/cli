@@ -40,9 +40,10 @@ Selected 1 changed tests (limit=1, 1 not selected)
 === A change to a fixture selects the tests that subscribe to it
 
 >>> selection M:acceptance/fixtures/oldcli/oldcli.go
-Selected 6 changed tests (limit=50, 0 not selected)
+Selected 7 changed tests (limit=50, 0 not selected)
     2  ^TestAccept$/^bundle$/^hashing$/^new-cli-on-old-state$
     2  ^TestAccept$/^bundle$/^hashing$/^old-cli-on-new-state$
+    2  ^TestAccept$/^bundle$/^python$/^workspace-prefix-upgrade$
     2  ^TestAccept$/^bundle$/^state$/^feature_flags$/^accept_old$
     2  ^TestAccept$/^bundle$/^state$/^feature_flags$/^reject_old$
     2  ^TestAccept$/^selftest$/^selection$

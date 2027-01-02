@@ -1,6 +1,12 @@
 bundle:
   name: workspace-prefix
 
+variables:
+  shared_root:
+    default: /Shared/example
+  state_dir:
+    default: ${workspace.root_path}/s
+
 resources:
   jobs:
     job:
@@ -22,9 +28,22 @@ targets:
     workspace:
       file_path: /Workspace${workspace.root_path}/files
 
+  # These keep the paths earlier versions resolved them to, doubled prefix included:
+  # a change would move the deployment's state and the dashboards in the resource path.
+  state_and_resource_no_slash:
+    workspace:
+      state_path: /Workspace${var.state_dir}
+      resource_path: /Workspace${workspace.root_path}/r
+
   root_without_prefix:
     workspace:
       root_path: /Users/${workspace.current_user.userName}/custom
+
+  # Set through a variable, so it doesn't get the /Workspace prefix: the literal /Workspace
+  # in front of a workspace path is not doubled here and gets no new warning.
+  root_from_variable:
+    workspace:
+      root_path: ${var.shared_root}
 
   artifact_path_on_volume:
     workspace:

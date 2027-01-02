@@ -41,6 +41,11 @@ func (p processStaticResources) Apply(ctx context.Context, b *bundle.Bundle) dia
 	bundle.ApplySeqContext(
 		ctx,
 		b,
+		// Reads (dynamic): resources.* (strings), variables.*.value, workspace.*_path
+		// Warns about "/Workspace" in front of references to paths that already start with it.
+		// Runs right before references in resources resolve, when the values they read are resolved.
+		mutator.WarnDoubledWorkspacePrefixInResources(),
+
 		// Record on_value_change expressions before variable resolution replaces them.
 		mutator.SnapshotJobRunValueTriggers(),
 
