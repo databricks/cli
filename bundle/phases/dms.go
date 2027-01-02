@@ -296,19 +296,39 @@ func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metada
 	return deploymentID, nil
 }
 
+// maxGitBundleRootPathBytes bounds git_info.bundle_root_path. The service accepts 1,024 characters,
+// but a version is stored with room for only about as many bytes.
+const maxGitBundleRootPathBytes = 1024
+
+// versionGitInfo is the Git provenance a version records, or nil when the bundle has none.
+func versionGitInfo(ctx context.Context, b *bundle.Bundle) *bundledeployments.GitInfo {
+	git := b.Config.Bundle.Git
+	if git.Branch == "" && git.Commit == "" && git.OriginURL == "" {
+		return nil
+	}
+	gitInfo := &bundledeployments.GitInfo{
+		Branch:    git.Branch,
+		Commit:    git.Commit,
+		OriginUrl: git.OriginURL,
+	}
+	// Outside a Git repository BundleRootPath is relative to the sync root, not to a repository.
+	if b.InGitRepo == nil || !*b.InGitRepo {
+		return gitInfo
+	}
+	// A longer path is left out rather than failing the request.
+	if len(git.BundleRootPath) > maxGitBundleRootPathBytes {
+		log.Debugf(ctx, "Not recording the bundle root path: it is %d bytes, over the limit of %d", len(git.BundleRootPath), maxGitBundleRootPathBytes)
+		return gitInfo
+	}
+	gitInfo.BundleRootPath = git.BundleRootPath
+	return gitInfo
+}
+
 // createHistoryVersion claims versionID under the deployment with the given staged operations.
 // The server rejects this unless the version number exceeds last_version_id and
 // previous_version_id matches it, which is what makes claiming the number up front
 // safe: a run that took it in the meantime is reported, not overwritten.
 func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID string, versionID int, previousVersionID string, versionType dms.VersionType, attempt string, staged []bundledeployments.StagedOperation) (*bundledeployments.Version, error) {
-	var gitInfo *bundledeployments.GitInfo
-	if git := b.Config.Bundle.Git; git.Branch != "" || git.Commit != "" || git.OriginURL != "" {
-		gitInfo = &bundledeployments.GitInfo{
-			Branch:    git.Branch,
-			Commit:    git.Commit,
-			OriginUrl: git.OriginURL,
-		}
-	}
 	w := b.WorkspaceClient(ctx)
 	req := bundledeployments.CreateVersionRequest{
 		Parent:    dms.DeploymentName(deploymentID),
@@ -317,7 +337,7 @@ func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID st
 			CliVersion:        build.GetInfo().Version,
 			VersionType:       versionType,
 			PreviousVersionId: previousVersionID,
-			GitInfo:           gitInfo,
+			GitInfo:           versionGitInfo(ctx, b),
 			Operations:        staged,
 			Source:            autoDeploySource(attempt),
 		},
