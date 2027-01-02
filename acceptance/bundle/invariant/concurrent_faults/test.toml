@@ -1,0 +1,34 @@
+# The schedules of the concurrent suite with one request failed: rejected, applied with its
+# response lost, or the process killed after it (see interleave_fault.go).
+Cloud = false
+# The suite injects its own faults; another would shift them.
+FaultInjection = false
+
+EnvMatrix.INPUT_CONFIG = ["job.yml.tmpl"]
+# PAIR is <command of checkout A>-<command of checkout B>, see concurrentCommands. Only pairs of
+# writers: a reader takes no lock, so a failed reader can't leave one.
+EnvMatrix.PAIR = [
+    "deploy-deploy",
+    "update-update",
+    "update-destroy",
+    "destroy-destroy",
+    "bind-bind",
+    "unbind-update",
+    "update-forceupdate",
+]
+# LOCK=off turns the deploy lock off, as development mode does: then only the history lease keeps
+# the commands apart, which is where a pause past the lease (the stall fault) matters.
+EnvMatrix.LOCK = ["", "off"]
+EnvMatrix.STATE = ["", "dms"]
+EnvMatrixExclude.dms_state_needs_dms = ["STATE=dms", "DMS="]
+EnvMatrixExclude.lock_off_needs_dms = ["LOCK=off", "DMS="]
+EnvMatrixExclude.lock_off_only_writers_bind = ["LOCK=off", "PAIR=bind-*"]
+EnvMatrixExclude.lock_off_only_writers_unbind = ["LOCK=off", "PAIR=unbind-*"]
+# With the lock off, --force-lock changes nothing.
+EnvMatrixExclude.lock_off_no_force = ["LOCK=off", "PAIR=*-forceupdate"]
+# Unbind is not supported for a deployment that keeps its state in the history service.
+EnvMatrixExclude.dms_state_no_unbind = ["STATE=dms", "PAIR=unbind-*"]
+EnvMatrixExclude.dms_state_no_bind = ["STATE=dms", "PAIR=bind-*"]
+# --force-lock takes the lock from a running command by design, so with the state in files only the
+# history lease, with the state in the history service, can keep the commands apart.
+EnvMatrixExclude.force_needs_dms_state = ["STATE=", "PAIR=*-forceupdate"]

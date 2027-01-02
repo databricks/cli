@@ -568,10 +568,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.BatchUpdateOperations(req, req.Vars["deployment_id"], req.Vars["version_id"])
 	})
 	server.Handle("GET", "/api/2.0/bundle/deployments/{deployment_id}/resources", func(req Request) any {
-		return req.Workspace.ListResources(req.Vars["deployment_id"])
+		return req.Workspace.ListResources(req, req.Vars["deployment_id"])
 	})
 	server.Handle("GET", "/api/2.0/bundle/deployments/{deployment_id}/versions/{version_id}/operations", func(req Request) any {
-		return req.Workspace.ListOperations(req.Vars["deployment_id"], req.Vars["version_id"])
+		return req.Workspace.ListOperations(req, req.Vars["deployment_id"], req.Vars["version_id"])
 	})
 	server.Handle("GET", "/api/2.0/bundle/enrollments:check", func(req Request) any {
 		return dmsCheckEnrollments(req.URL.Query()["features"])

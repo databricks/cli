@@ -968,6 +968,13 @@ func (vr *variantRun) RequestFaults() *testserver.RequestFaults {
 
 func (vr *variantRun) Cloud() bool { return vr.runner.isCloud }
 
+func (vr *variantRun) FakeWorkspace() *testserver.FakeWorkspace {
+	if vr.runner.isCloud || vr.server == nil {
+		return nil
+	}
+	return vr.server.Workspace(vr.token)
+}
+
 func (vr *variantRun) WorkspaceSnapshot() []byte {
 	vr.t.Helper()
 	if vr.runner.isCloud {

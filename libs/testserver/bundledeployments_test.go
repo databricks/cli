@@ -3,6 +3,7 @@ package testserver
 import (
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -272,4 +273,58 @@ func TestDmsCrashCreateDeploymentNode(t *testing.T) {
 	workspace.DmsCrash = nil
 	require.Equal(t, 0, create().StatusCode)
 	assert.Len(t, workspace.DmsDeployments, 1)
+}
+
+func TestCreateVersionCaps(t *testing.T) {
+	workspace := workspaceWithStagedCreates()
+	d := workspace.DmsDeployments["1"]
+	d.Versions = map[string]*bundledeployments.Version{}
+
+	// Too many staged operations is a hard cap, a 400 the client doesn't retry.
+	var ops []string
+	for i := range maxOperationsPerVersion + 1 {
+		ops = append(ops, fmt.Sprintf(`{"resource_key":"jobs.j%d","action_type":"OPERATION_ACTION_TYPE_CREATE"}`, i))
+	}
+	response := workspace.CreateVersion(Request{URL: &url.URL{RawQuery: "version_id=1"}, Body: []byte(`{"operations":[` + strings.Join(ops, ",") + `]}`)}, "1")
+	assert.Equal(t, 400, response.StatusCode)
+
+	// So is the number of versions of a deployment.
+	for i := 1; i <= maxVersionsPerDeployment; i++ {
+		d.Versions[strconv.Itoa(i)] = &bundledeployments.Version{Status: bundledeployments.VersionStatusVersionStatusCompleted}
+	}
+	d.Deployment.LastVersionId = strconv.Itoa(maxVersionsPerDeployment)
+	response = createVersion(workspace, strconv.Itoa(maxVersionsPerDeployment+1), strconv.Itoa(maxVersionsPerDeployment))
+	assert.Equal(t, 400, response.StatusCode)
+	assert.Contains(t, fmt.Sprint(response.Body), "maximum of 250 versions")
+}
+
+func TestListResourcesPages(t *testing.T) {
+	workspace := workspaceWithStagedCreates()
+	d := workspace.DmsDeployments["1"]
+	for i := range 45 {
+		key := fmt.Sprintf("jobs.j%02d", i)
+		d.Resources[key] = bundledeployments.Resource{ResourceKey: key}
+	}
+	list := func(query string) bundledeployments.ListResourcesResponse {
+		response := workspace.ListResources(Request{URL: &url.URL{RawQuery: query}}, "1")
+		require.Equal(t, 0, response.StatusCode)
+		return response.Body.(bundledeployments.ListResourcesResponse)
+	}
+	var keys []string
+	token := ""
+	for pages := 1; ; pages++ {
+		page := list(url.Values{"page_token": {token}}.Encode())
+		assert.LessOrEqual(t, len(page.Resources), dmsDefaultPageSize)
+		for _, r := range page.Resources {
+			keys = append(keys, r.ResourceKey)
+		}
+		token = page.NextPageToken
+		if token == "" {
+			assert.Equal(t, 3, pages)
+			break
+		}
+	}
+	assert.Len(t, keys, 45)
+	assert.Len(t, list("page_size=1000").Resources, 45)
+	assert.Len(t, list("page_size=5").Resources, 5)
 }

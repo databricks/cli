@@ -18,6 +18,7 @@ import (
 
 	"github.com/databricks/cli/bundle/direct"
 	bundleenv "github.com/databricks/cli/bundle/env"
+	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/require"
 )
 
@@ -59,7 +60,7 @@ func Concurrent(v Variant) {
 	// before and after the other command.
 	var solo [2]*interleavingRun
 	for i := range cmds {
-		solo[i] = runInterleaving(v.WithT(t), fmt.Sprintf("solo-%c", 'A'+i), cmds, setup, soloSchedule(i))
+		solo[i] = runInterleaving(v.WithT(t), fmt.Sprintf("solo-%c", 'A'+i), cmds, setup, soloSchedule(i), nil)
 	}
 	counts := [2]int{solo[0].steps[0], solo[1].steps[1]}
 	t.Logf("%s: A=%s has %d steps, B=%s has %d steps", pairName, cmds[0].name, counts[0], cmds[1].name, counts[1])
@@ -71,7 +72,7 @@ func Concurrent(v Variant) {
 	for _, sched := range schedules {
 		name := sched.String()
 		t.Run(name, func(t *testing.T) {
-			run := runInterleaving(v.WithT(t), name, cmds, setup, sched)
+			run := runInterleaving(v.WithT(t), name, cmds, setup, sched, nil)
 			checkInterleaving(v.WithT(t), cmds, solo, run, report)
 		})
 	}
@@ -100,6 +101,8 @@ var concurrentCommands = []concurrentCommand{
 	// update deploys a change to the deployed config: checkout A applies the config's first
 	// field-op marker step, B its second, so a lost update of either shows.
 	{name: "update", args: fixed("bundle", "deploy", "--auto-approve"), mutates: true, needsDeployed: true, prepare: applyMarkerStep},
+	// forceupdate is update with --force-lock, as a user runs it who takes the lock is stale.
+	{name: "forceupdate", args: fixed("bundle", "deploy", "--auto-approve", "--force-lock"), mutates: true, needsDeployed: true, prepare: applyMarkerStep},
 	{name: "destroy", args: fixed("bundle", "destroy", "--auto-approve"), mutates: true, needsDeployed: true},
 	{name: "plan", args: fixed("bundle", "plan", "-o", "json"), reader: true, normalize: normalizePlan},
 	{name: "summary", args: fixed("bundle", "summary", "-o", "json"), reader: true, needsDeployed: true, normalize: normalizeSummary},
@@ -207,11 +210,23 @@ type interleavingRun struct {
 	stalls     int
 	// after are the results of the checks that ran after both commands.
 	checkouts [2]Variant
+	// faults are the injected faults, killed the commands a fault killed, and lockPath the
+	// workspace path of the deploy lock, once a command wrote it.
+	faults   []*requestFault
+	killed   [2]bool
+	lockPath string
+	ws       *testserver.FakeWorkspace
+	// forcedLock is set when a command takes the lock with --force-lock, and lockOff when the
+	// deploy lock is off.
+	forcedLock bool
+	lockOff    bool
 }
+
+func (r *interleavingRun) forced() bool { return r.forcedLock }
 
 // runInterleaving sets up a new workspace as setup says, runs the two commands from checkouts A
 // and B as sched orders their requests, and returns what they did.
-func runInterleaving(v Variant, name string, cmds [2]concurrentCommand, setup setupKind, sched schedule) *interleavingRun {
+func runInterleaving(v Variant, name string, cmds [2]concurrentCommand, setup setupKind, sched schedule, faults []*requestFault) *interleavingRun {
 	t := v.T()
 	v.UseNewWorkspace()
 	a := v.Checkout("a-" + sanitize(name))
@@ -243,12 +258,26 @@ func runInterleaving(v Variant, name string, cmds [2]concurrentCommand, setup se
 	s := newScheduler(sched)
 	locks := newLockTracker(v.UniqueName())
 	locks.lockOff = envValue(v, "LOCK") == "off"
+	locks.done = &s.done
+	for i := range 2 {
+		locks.forced[i] = isForced(checkoutsBefore[i], cmds[i])
+		// --force-lock takes the lock by design; then only the history version can keep the
+		// commands apart.
+		locks.lockOff = locks.lockOff || locks.forced[i]
+	}
 	s.observe = locks.observe
+	ws := v.FakeWorkspace()
+	for _, f := range faults {
+		f.ws = ws
+	}
+	s.faults = faults
+	var killedFiles [2]killedLocal
+	s.onKill = func(cmd int) { killedFiles[cmd] = snapshotKilled(checkoutsBefore[cmd]) }
 	checkouts := [2]Variant{
 		a.WithTransport(s.gate(0, isStep)),
 		b.WithTransport(s.gate(1, isStep)),
 	}
-	run := &interleavingRun{name: name, sched: sched, checkouts: [2]Variant{a, b}}
+	run := &interleavingRun{name: name, sched: sched, checkouts: [2]Variant{a, b}, faults: faults, ws: ws}
 	var wg sync.WaitGroup
 	var finishMu sync.Mutex
 	for i := range 2 {
@@ -261,12 +290,27 @@ func runInterleaving(v Variant, name string, cmds [2]concurrentCommand, setup se
 		})
 	}
 	wg.Wait()
+	run.killed = s.dead
+	for i := range 2 {
+		if run.killed[i] {
+			killedFiles[i].restore(checkoutsBefore[i])
+		}
+	}
+	run.lockPath = locks.lockPath
+	run.forcedLock = locks.forced[0] || locks.forced[1]
+	run.lockOff = envValue(v, "LOCK") == "off"
 	run.records = s.records()
 	run.steps = s.steps
 	run.stalls = s.stalls
 	run.violations = locks.violations
 	if t.Failed() {
 		t.Logf("requests:\n%s", formatRecords(run.records))
+	}
+	//nolint:forbidigo // a knob of the go test run, not of the CLI under test
+	if os.Getenv("INVARIANT_INTERLEAVE_VERBOSE") != "" {
+		for i := range 2 {
+			t.Logf("%c (%s): err=%v\nstdout:\n%s\nstderr:\n%s", 'A'+i, cmds[i].name, run.err[i], run.stdout[i], run.stderr[i])
+		}
 	}
 	return run
 }
@@ -388,6 +432,13 @@ type lockTracker struct {
 	// lockOff checks writes against the history version instead of the lock, which is off.
 	lockOff    bool
 	violations []string
+	// done are the commands that returned or were killed, forced those that take the lock with --force-lock,
+	// and lockPath is the workspace path of the lock file once a command wrote it.
+	done     *[2]bool
+	forced   [2]bool
+	lockPath string
+	// deletedRoot are the commands that deleted the bundle's root, and the lock in it.
+	deletedRoot [2]bool
 }
 
 func newLockTracker(uniqueName string) *lockTracker {
@@ -404,10 +455,23 @@ func (l *lockTracker) observe(cmd int, req *http.Request, resp *http.Response) {
 	body := requestBody(req)
 	switch {
 	case isLockWrite(req, path, body):
+		if l.lockPath == "" {
+			l.lockPath = lockFilePath(path, body)
+		}
+		// A forced write takes the lock from whoever holds it, by design; any other write that
+		// takes a lock a running command holds makes two holders.
+		if l.holder >= 0 && l.holder != cmd && !l.forced[cmd] && l.done != nil && !l.done[l.holder] {
+			l.violations = append(l.violations, fmt.Sprintf("%c took the deploy lock while %c held it and was running", 'A'+cmd, 'A'+l.holder))
+		}
 		l.holder = cmd
 		return
 	case isLockDelete(req, body):
 		l.holder = -1
+		return
+	case l.deletesLockDir(req, body):
+		// Destroy deletes the bundle's root, the lock with it, and then cleans up after it.
+		l.holder = -1
+		l.deletedRoot[cmd] = true
 		return
 	case req.Method == http.MethodPost && strings.HasSuffix(path, "/versions") && strings.Contains(path, "/bundle/deployments/"):
 		l.version = cmd
@@ -429,7 +493,7 @@ func (l *lockTracker) observe(cmd int, req *http.Request, resp *http.Response) {
 		}
 		return
 	}
-	if l.holder != cmd {
+	if l.holder != cmd && !l.deletedRoot[cmd] {
 		l.violations = append(l.violations, fmt.Sprintf("%c wrote %s %s while the deploy lock was held by %s", 'A'+cmd, req.Method, path, holderName(l.holder)))
 	}
 }
@@ -482,6 +546,32 @@ func isLockWrite(req *http.Request, path string, body []byte) bool {
 		return false
 	}
 	return lockPathPattern.MatchString(path) || (strings.HasSuffix(path, "/workspace/import") && bytes.Contains(body, []byte("deploy.lock")))
+}
+
+// deletesLockDir reports whether a request deletes a directory that holds the lock file, as
+// destroy does with the bundle's root.
+func (l *lockTracker) deletesLockDir(req *http.Request, body []byte) bool {
+	if l.lockPath == "" || req.Method != http.MethodPost || !strings.HasSuffix(req.URL.Path, "/workspace/delete") {
+		return false
+	}
+	var del struct {
+		Path      string `json:"path"`
+		Recursive bool   `json:"recursive"`
+	}
+	_ = json.Unmarshal(body, &del)
+	return del.Recursive && strings.HasPrefix(l.lockPath, strings.TrimSuffix(del.Path, "/")+"/")
+}
+
+// lockFilePath returns the workspace path of the lock file a lock write wrote.
+func lockFilePath(path string, body []byte) string {
+	if p, ok := strings.CutPrefix(path, "/api/2.0/workspace-files/import-file"); ok {
+		return p
+	}
+	var req struct {
+		Path string `json:"path"`
+	}
+	_ = json.Unmarshal(body, &req)
+	return req.Path
 }
 
 func isLockDelete(req *http.Request, body []byte) bool {
@@ -570,7 +660,7 @@ func errorKind(out string) string {
 	return idPattern.ReplaceAllString(line, "[ID]")
 }
 
-var idPattern = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f-]{27}|\d{4}-\d{2}-\d{2}T[\d:.]+Z?|/tmp/\S+|\d{6,}|test-bundle-\w+|test-job-\w+`)
+var idPattern = regexp.MustCompile(`\d{4}-\d{2}-\d{2} [\d:.]+ \+0000 UTC|[0-9a-f]{8}-[0-9a-f-]{27}|\d{4}-\d{2}-\d{2}T[\d:.]+Z?|/tmp/\S+|\d{6,}|test-bundle-\w+|test-job-\w+`)
 
 func checkInterleaving(v Variant, cmds [2]concurrentCommand, solo [2]*interleavingRun, run *interleavingRun, report *concurrentReport) {
 	t := v.T()
@@ -588,7 +678,7 @@ func checkInterleaving(v Variant, cmds [2]concurrentCommand, solo [2]*interleavi
 	}
 	msg := fmt.Sprintf("schedule %s:\n%srequests:\n%s", run.name, b.String(), formatRecords(run.records))
 	//nolint:forbidigo // a knob of the go test run, not of the CLI under test
-	if known := knownBugs(kinds); known != "" && os.Getenv("INVARIANT_INTERLEAVE_STRICT") == "" {
+	if known := runKnownBugs(run, kinds); known != "" && os.Getenv("INVARIANT_INTERLEAVE_STRICT") == "" {
 		t.Logf("%s", msg)
 		t.Skipf("known bug: %s", known)
 	}
@@ -607,7 +697,9 @@ func writeRecord(t *testing.T, run *interleavingRun, kinds []string) {
 		"test":  t.Name(),
 		"steps": run.steps,
 		"kinds": kinds,
-		"known": knownBugs(kinds),
+		"known": runKnownBugs(run, kinds),
+		// Each kind's bug, "" if none is known for it.
+		"kind_bugs": kindBugs(run, kinds),
 	})
 	require.NoError(t, err)
 	recordsMu.Lock()
@@ -632,7 +724,7 @@ func findProblems(t *testing.T, cmds [2]concurrentCommand, solo [2]*interleaving
 				add("panic or internal error", out)
 			}
 		}
-		if run.err[i] != nil && !isExpectedConcurrencyError(run.stderr[i]) {
+		if run.err[i] != nil && !isExpectedConcurrencyError(run.stderr[i]) && !faultExplains(run, i) {
 			add(fmt.Sprintf("unclean error: %s: %s", cmds[i].name, errorKind(out)), fmt.Sprintf("%c (%s) failed with an error the concurrency doesn't explain: %v\n%s", 'A'+i, cmds[i].name, run.err[i], out))
 		}
 	}
@@ -681,6 +773,8 @@ func findProblems(t *testing.T, cmds [2]concurrentCommand, solo [2]*interleaving
 		}
 	}
 
+	problems = append(problems, faultProblems(cmds, run)...)
+
 	// Convergence: a deploy from A afterwards succeeds and leaves nothing to plan, with no
 	// duplicate of a resource.
 	a := run.checkouts[0]
@@ -704,6 +798,9 @@ func findProblems(t *testing.T, cmds [2]concurrentCommand, solo [2]*interleaving
 			kind += " despite the version check"
 		}
 		add(kind, strings.Join(dups, ", "))
+	}
+	if run.faults != nil {
+		problems = append(problems, endProblems(a, run, dmsState && !unbinds)...)
 	}
 	return problems
 }
@@ -745,17 +842,46 @@ var knownBugsByKind = []struct {
 	{"no-exclusion-without-lock", regexp.MustCompile(`while the history version was held by|^unclean error: destroy: Error: Path \(\S+\) doesn't exist`)},
 }
 
-// knownBugs returns the known bugs that explain every kind, or "" if one is not explained.
-func knownBugs(kinds []string) string {
-	var bugs []string
-	for _, kind := range kinds {
-		found := ""
-		for _, k := range knownBugsByKind {
-			if k.kind.MatchString(kind) {
-				found = k.bug
-				break
+// kindBugs returns the known bug of each kind, "" for a kind no known bug explains.
+func kindBugs(run *interleavingRun, kinds []string) []string {
+	out := make([]string, len(kinds))
+	for i, kind := range kinds {
+		out[i] = knownBug(run, kind)
+	}
+	// A job in the workspace that no deployment records is what a duplicate leaves, so it has the
+	// duplicate's bug.
+	for i, kind := range kinds {
+		if out[i] != "" || !strings.HasPrefix(kind, "history census: is in the workspace") {
+			continue
+		}
+		for j, other := range kinds {
+			if out[j] != "" && strings.HasPrefix(other, "duplicate resource") {
+				out[i] = out[j]
 			}
 		}
+	}
+	return out
+}
+
+// knownBug returns the known bug that explains a kind of problem of run, or "". The bugs that
+// need a fault (knownFaultBugs) come first: a fault can cause what a bug of the concurrent suite
+// also causes, such as a duplicate.
+func knownBug(run *interleavingRun, kind string) string {
+	if bug := knownFaultBug(run, kind); bug != "" {
+		return bug
+	}
+	for _, k := range knownBugsByKind {
+		if k.kind.MatchString(kind) {
+			return k.bug
+		}
+	}
+	return ""
+}
+
+// runKnownBugs returns the known bugs that explain every kind, or "" if one is not explained.
+func runKnownBugs(run *interleavingRun, kinds []string) string {
+	var bugs []string
+	for _, found := range kindBugs(run, kinds) {
 		if found == "" {
 			return ""
 		}
@@ -773,6 +899,20 @@ func isExpectedConcurrencyError(stderr string) bool {
 		}
 	}
 	return false
+}
+
+// jobIDs lists the ids of the jobs in the workspace.
+func jobIDs(v Variant) []string {
+	out := v.MustCLI("jobs", "list", "-o", "json")
+	var jobs []struct {
+		JobID int64 `json:"job_id"`
+	}
+	require.NoError(v.T(), json.Unmarshal([]byte(out), &jobs))
+	var ids []string
+	for _, j := range jobs {
+		ids = append(ids, strconv.FormatInt(j.JobID, 10))
+	}
+	return ids
 }
 
 // duplicateJobs lists the job names the workspace has more than once: a create the state lost.

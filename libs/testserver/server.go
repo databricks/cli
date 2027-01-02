@@ -439,6 +439,12 @@ func (s *Server) WorkspaceSnapshot(token string) ([]byte, error) {
 	return json.Marshal(ws)
 }
 
+// Workspace returns the fake workspace of token, creating it on first use, so a test can change
+// how it behaves, such as making DMS leases lapse. It returns nil for "".
+func (s *Server) Workspace(token string) *FakeWorkspace {
+	return s.getWorkspaceForToken(token)
+}
+
 func (s *Server) getWorkspaceForToken(token string) *FakeWorkspace {
 	if token == "" {
 		return nil

@@ -23,12 +23,18 @@ type segment struct {
 	steps int
 }
 
+// untilFault as a segment's steps lets its command run until the fault planned for it fired.
+const untilFault = -2
+
 func (s schedule) String() string {
 	parts := make([]string, len(s))
 	for i, seg := range s {
 		n := "*"
-		if seg.steps >= 0 {
+		switch {
+		case seg.steps >= 0:
 			n = strconv.Itoa(seg.steps)
+		case seg.steps == untilFault:
+			n = "!"
 		}
 		parts[i] = fmt.Sprintf("%c%s", 'A'+seg.cmd, n)
 	}
@@ -41,7 +47,10 @@ type stepRecord struct {
 	step   bool
 	method string
 	path   string
+	// status is what the workspace answered, 0 if the request didn't reach it.
 	status int
+	// fault is the kind of the fault injected into the request, if any.
+	fault string
 }
 
 func (r stepRecord) String() string {
@@ -49,7 +58,11 @@ func (r stepRecord) String() string {
 	if r.step {
 		mark = "*"
 	}
-	return fmt.Sprintf("%c%s %s %s -> %d", 'A'+r.cmd, mark, r.method, r.path, r.status)
+	fault := ""
+	if r.fault != "" {
+		fault = " !" + r.fault
+	}
+	return fmt.Sprintf("%c%s %s %s -> %d%s", 'A'+r.cmd, mark, r.method, r.path, r.status, fault)
 }
 
 // scheduler is a deterministic scheduler for two commands that share a workspace: each command's
@@ -72,9 +85,15 @@ type scheduler struct {
 	stall      time.Duration
 	lastChange time.Time
 	stalls     int
-	// observe is called with each request and its response under the scheduler's lock, in the
-	// order the workspace handled them.
+	// observe is called with each request and the workspace's response under the scheduler's
+	// lock, in the order the workspace handled them. resp is nil for a request that didn't reach
+	// the workspace; a fault may have given the command another response.
 	observe func(cmd int, req *http.Request, resp *http.Response)
+	// faults are the faults to inject (see requestFault), and dead the commands a kill fault
+	// stopped. onKill is called, under the scheduler's lock, when a command is killed.
+	faults []*requestFault
+	dead   [2]bool
+	onKill func(cmd int)
 }
 
 func newScheduler(segs schedule) *scheduler {
@@ -96,7 +115,7 @@ func (s *scheduler) turn() int {
 func (s *scheduler) skipFinished() {
 	for s.cur < len(s.segs) {
 		seg := s.segs[s.cur]
-		if s.done[seg.cmd] || (seg.steps >= 0 && s.used >= seg.steps) {
+		if s.done[seg.cmd] || (seg.steps >= 0 && s.used >= seg.steps) || (seg.steps == untilFault && s.faultFired(seg.cmd)) {
 			s.cur++
 			s.used = 0
 			continue
@@ -138,7 +157,45 @@ func (s *scheduler) waitWithTimeout() {
 	timer.Stop()
 }
 
-func (s *scheduler) release(cmd int, rec stepRecord, req *http.Request, resp *http.Response) {
+// faultFor returns the fault to inject into cmd's request, or nil: the one planned for the
+// occurrence of the request's key that this request is. Faults name a request by its key, not by
+// its step number: the history service's writes go out from a goroutine of their own, so their
+// order among the command's other requests can differ from run to run.
+func (s *scheduler) faultFor(cmd int, step bool, key string) *requestFault {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !step {
+		return nil
+	}
+	for _, f := range s.faults {
+		if f.fired || f.cmd != cmd || f.key != key {
+			continue
+		}
+		f.seen++
+		if f.seen == f.occurrence {
+			f.fired = true
+			return f
+		}
+	}
+	return nil
+}
+
+func (s *scheduler) faultFired(cmd int) bool {
+	for _, f := range s.faults {
+		if f.cmd == cmd && f.fired {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *scheduler) isDead(cmd int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.dead[cmd]
+}
+
+func (s *scheduler) release(cmd int, rec stepRecord, req *http.Request, resp *http.Response, fault *requestFault) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.log = append(s.log, rec)
@@ -149,6 +206,14 @@ func (s *scheduler) release(cmd int, rec stepRecord, req *http.Request, resp *ht
 		s.steps[cmd]++
 		if s.turn() == cmd {
 			s.used++
+		}
+	}
+	if fault != nil && fault.kind == faultKill {
+		// The process died: it sends nothing more, and the other command has the workspace.
+		s.dead[cmd] = true
+		s.done[cmd] = true
+		if s.onKill != nil {
+			s.onKill(cmd)
 		}
 	}
 	s.skipFinished()
@@ -201,12 +266,27 @@ func (g *gateTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		req.Body = io.NopCloser(bytes.NewReader(body))
 		req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
 	}
-	g.s.acquire(g.cmd)
-	resp, err := g.next.RoundTrip(req)
-	rec := stepRecord{cmd: g.cmd, step: g.isStep(req), method: req.Method, path: req.URL.Path}
-	if resp != nil {
-		rec.status = resp.StatusCode
+	if g.s.isDead(g.cmd) {
+		return nil, errCommandKilled
 	}
-	g.s.release(g.cmd, rec, req, resp)
+	g.s.acquire(g.cmd)
+	step := g.isStep(req)
+	fault := g.s.faultFor(g.cmd, step, requestKey(req.Method, req.URL.Path))
+	var resp, served *http.Response
+	var err error
+	if fault == nil {
+		resp, err = g.next.RoundTrip(req)
+		served = resp
+	} else {
+		resp, served, err = fault.inject(g.next, req)
+	}
+	rec := stepRecord{cmd: g.cmd, step: step, method: req.Method, path: req.URL.Path}
+	if served != nil {
+		rec.status = served.StatusCode
+	}
+	if fault != nil {
+		rec.fault = fault.kind
+	}
+	g.s.release(g.cmd, rec, req, served, fault)
 	return resp, err
 }
