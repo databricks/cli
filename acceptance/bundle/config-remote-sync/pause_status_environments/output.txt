@@ -1,0 +1,36 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
+Created jobs.var_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Resume the job in the UI and save
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.var_job unapplied, listed below with their reasons.
+No changes could be synced.
+Detected changes in 1 resource(s):
+
+Resource: resources.jobs.var_job
+  schedule.pause_status: skip (writing it would also change other targets)
+
+
+
+=== Configuration changes
+
+>>> diff.py databricks.yml.backup databricks.yml
+
+=== Resolved pause_status per target
+
+>>> [CLI] bundle validate -t dev -o json | jq -r '.resources.jobs.var_job.schedule.pause_status'
+PAUSED
+
+>>> [CLI] bundle validate -t prod -o json | jq -r '.resources.jobs.var_job.schedule.pause_status'
+UNPAUSED
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.var_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
+
+Destroy: 1 deleted

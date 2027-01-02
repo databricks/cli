@@ -1,0 +1,187 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
+Created jobs.anchor_job
+Created jobs.dev_schedule_job
+Created jobs.merge_key_job
+Created jobs.o'brien
+Created jobs.override_job
+Created jobs.shared_override_job
+Created jobs.tags_job
+Created jobs.ui_schedule_job
+Created jobs.unset_job
+Created jobs.var_job
+Files: 2 uploaded, 0 deleted
+Resources: 10 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Resume all jobs in the UI and save
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.anchor_job unapplied, listed below with their reasons.
+Left some changes to resources.jobs.shared_override_job unapplied, listed below with their reasons.
+Left some changes to resources.jobs.unset_job unapplied, listed below with their reasons.
+Detected changes in 9 resource(s):
+
+Resource: resources.jobs.anchor_job
+  schedule.pause_status: skip (writing it would also change other targets)
+
+Resource: resources.jobs.dev_schedule_job
+  schedule.pause_status: add
+
+Resource: resources.jobs.merge_key_job
+  schedule.pause_status: add
+
+Resource: resources.jobs.o'brien
+  schedule.pause_status: replace
+
+Resource: resources.jobs.override_job
+  schedule.pause_status: replace
+
+Resource: resources.jobs.shared_override_job
+  schedule.pause_status: skip (the mapping it would be written to is shared through a YAML anchor)
+
+Resource: resources.jobs.ui_schedule_job
+  schedule: add
+
+Resource: resources.jobs.unset_job
+  trigger.pause_status: skip (writing it would also change other targets)
+
+Resource: resources.jobs.var_job
+  schedule.pause_status: replace
+
+
+
+=== Pause all jobs in the UI again and save
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.ui_schedule_job unapplied, listed below with their reasons.
+Detected changes in 6 resource(s):
+
+Resource: resources.jobs.dev_schedule_job
+  schedule.pause_status: replace
+
+Resource: resources.jobs.merge_key_job
+  schedule.pause_status: replace
+
+Resource: resources.jobs.o'brien
+  schedule.pause_status: replace
+
+Resource: resources.jobs.override_job
+  schedule.pause_status: replace
+
+Resource: resources.jobs.ui_schedule_job
+  schedule.pause_status: skip (writing it would also change other targets)
+
+Resource: resources.jobs.var_job
+  schedule.pause_status: replace
+
+
+
+=== Configuration changes
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -81,4 +81,8 @@
+           notebook_task:
+             notebook_path: /Users/{{workspace_user_name}}/notebook
++      schedule:
++        pause_status: UNPAUSED
++        quartz_cron_expression: 0 0 0 1 1 ?
++        timezone_id: UTC
+     tags_job:
+       tags: ${var.job_tags}
+@@ -112,4 +116,14 @@
+             quartz_cron_expression: "0 0 0 1 1 ?"
+             timezone_id: UTC
++            pause_status: PAUSED
++        merge_key_job:
++          schedule:
++            pause_status: PAUSED
++        o'brien:
++          schedule:
++            pause_status: PAUSED
++        var_job:
++          schedule:
++            pause_status: PAUSED
+   prod:
+     resources:
+
+=== Resolved pause_status per target
+
+>>> [CLI] bundle validate -t dev -o json | jq -r '.resources.jobs | to_entries[] | .key as $job | .value | to_entries[] | select(.key == "schedule" or .key == "trigger" or .key == "continuous") | "\($job): \(.key) \(.value.pause_status)"'
+anchor_job: schedule PAUSED
+dev_schedule_job: schedule PAUSED
+merge_key_job: schedule PAUSED
+o'brien: schedule PAUSED
+override_job: schedule PAUSED
+shared_override_job: schedule PAUSED
+tags_job: schedule PAUSED
+ui_schedule_job: schedule UNPAUSED
+unset_job: trigger PAUSED
+var_job: schedule PAUSED
+
+>>> [CLI] bundle validate -t prod -o json | jq -r '.resources.jobs | to_entries[] | .key as $job | .value | to_entries[] | select(.key == "schedule" or .key == "trigger" or .key == "continuous") | "\($job): \(.key) \(.value.pause_status)"'
+anchor_job: schedule UNPAUSED
+merge_key_job: schedule UNPAUSED
+o'brien: schedule UNPAUSED
+override_job: schedule UNPAUSED
+shared_override_job: schedule PAUSED
+tags_job: schedule UNPAUSED
+ui_schedule_job: schedule UNPAUSED
+unset_job: trigger UNPAUSED
+var_job: schedule UNPAUSED
+
+=== Resume a job in the YAML only
+{
+  "status": "success",
+  "skippedChanges": null,
+  "changes": {
+    "resources.jobs.unset_job": {
+      "trigger.pause_status": {
+        "operation": "skip",
+        "value": "PAUSED",
+        "reason": "writing it would also change other targets"
+      }
+    }
+  }
+}
+
+=== Resume a job and add a tag under a variable in the UI
+{
+  "status": "partial",
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.tags_job",
+      "reason": "unapplied_changes"
+    }
+  ],
+  "changes": {
+    "resources.jobs.tags_job": {
+      "schedule.pause_status": {
+        "operation": "skip",
+        "value": "UNPAUSED",
+        "reason": "writing it would also change other targets"
+      },
+      "tags['owner']": {
+        "operation": "skip",
+        "value": "all",
+        "reason": "ancestor is a variable reference"
+      }
+    }
+  }
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.anchor_job
+  delete resources.jobs.dev_schedule_job
+  delete resources.jobs.merge_key_job
+  delete resources.jobs.o'brien
+  delete resources.jobs.override_job
+  delete resources.jobs.shared_override_job
+  delete resources.jobs.tags_job
+  delete resources.jobs.ui_schedule_job
+  delete resources.jobs.unset_job
+  delete resources.jobs.var_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
+
+Destroy: 10 deleted

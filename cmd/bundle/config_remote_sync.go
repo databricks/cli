@@ -181,7 +181,8 @@ Examples:
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryResolveFailed
 					return fmt.Errorf("failed to resolve field changes: %w", err)
 				}
-				stats.SkippedChangesCount = int64(skipped)
+				fieldChanges, resolveSkipped, routeSkipped := configsync.RouteToTargetOverride(ctx, b.Config.Bundle.Target, detected, fieldChanges, resolveSkipped, preResolved, unselected)
+				stats.SkippedChangesCount = int64(skipped + routeSkipped)
 				stats.CollectSkippedResources(policySkipped)
 
 				if err := configsync.RestoreVariableReferences(ctx, b, fieldChanges, preResolved, unselected, &stats.Restore); err != nil {
