@@ -8,6 +8,7 @@ trace $CLI bundle deploy
 editable_id=$(read_id.py editable)
 same_key_id=$(read_id.py same_key)
 ambiguous_id=$(read_id.py ambiguous)
+outranked_id=$(read_id.py outranked)
 
 title "Raise the permission remotely and sync it under user_name"
 $CLI permissions set jobs "$editable_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"},{"permission_level":"CAN_MANAGE","service_principal_name":"'"$principal"'"}]}' >> LOG.permissions_set
@@ -32,7 +33,7 @@ $CLI permissions set jobs "$same_key_id" --json '{"access_control_list":[{"permi
 cp databricks.yml databricks.yml.backup
 trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$same_key_id" | jq '{status, changes, skippedChanges}'
 trace diff.py databricks.yml.backup databricks.yml
-# The declaration left in place grants the permission again (see Badness in test.toml).
+# The sync leaves both declarations in place and reports the removal as skipped, so the plan grants it again.
 trace $CLI bundle plan
 
 title "Sync remote edits to duplicate cross-key permissions"
@@ -45,6 +46,12 @@ $CLI permissions set jobs "$ambiguous_id" --json '{"access_control_list":[{"perm
 cp databricks.yml databricks.yml.backup
 trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$ambiguous_id" | jq '{status, changes, skippedChanges}'
 trace diff.py databricks.yml.backup databricks.yml
-# The declaration left in place grants the permission again (see Badness in test.toml).
+# The sync leaves both declarations in place and reports the removal as skipped, so the plan grants it again.
 trace $CLI bundle plan
+
+title "Lower the level below two declarations, one of them in the target override"
+$CLI permissions set jobs "$outranked_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"},{"permission_level":"CAN_VIEW","user_name":"same@example.test"}]}' >> LOG.permissions_set
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$outranked_id" | jq '{status, changes, skippedChanges}'
+trace diff.py databricks.yml.backup databricks.yml
 rm databricks.yml.backup

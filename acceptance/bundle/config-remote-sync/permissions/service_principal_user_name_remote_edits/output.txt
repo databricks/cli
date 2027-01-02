@@ -6,10 +6,12 @@ Created jobs.ambiguous
 Created jobs.ambiguous.permissions
 Created jobs.editable
 Created jobs.editable.permissions
+Created jobs.outranked
+Created jobs.outranked.permissions
 Created jobs.same_key
 Created jobs.same_key.permissions
 Files: 1 uploaded, 0 deleted
-Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
 
 === Raise the permission remotely and sync it under user_name
 
@@ -39,7 +41,7 @@ Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
          - task_key: t1
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 8 unchanged
 
 === Remove the permission remotely and sync the removal
 
@@ -73,7 +75,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged
          - task_key: t1
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 7 unchanged
 
 === Sync remote edits to duplicate same-key permissions
 
@@ -104,37 +106,35 @@ Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
 
 >>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[SAME_KEY_ID]" | jq '{status, changes, skippedChanges}'
 {
-  "status": "success",
+  "status": "partial",
   "changes": {
     "resources.jobs.same_key": {
       "permissions[user_name='same@example.test']": {
-        "operation": "remove"
+        "operation": "skip",
+        "reason": "the principal is declared 2 times in permissions (databricks.yml:16:11, databricks.yml:18:11); keep one declaration"
       },
       "permissions[user_name='same@example.test'].level": {
-        "operation": "remove"
+        "operation": "skip",
+        "reason": "the principal is declared 2 times in permissions (databricks.yml:16:11, databricks.yml:18:11); keep one declaration"
       }
     }
   },
-  "skippedChanges": null
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.same_key",
+      "reason": "unapplied_changes"
+    }
+  ]
 }
 
 >>> diff.py databricks.yml.backup databricks.yml
---- databricks.yml.backup
-+++ databricks.yml
-@@ -16,6 +16,4 @@
-         - user_name: same@example.test
-           level: CAN_VIEW
--        - user_name: same@example.test
--          level: CAN_VIEW
-       tasks:
-         - task_key: t1
 
 >>> [CLI] bundle plan
 update jobs.same_key.permissions
   ~ [user_name='same@example.test']: (remote: not set)
     ~ level: "CAN_MANAGE" → "CAN_VIEW"
 
-Plan: 0 to add, 1 to change, 0 to delete, 4 unchanged
+Plan: 0 to add, 1 to change, 0 to delete, 6 unchanged
 
 === Sync remote edits to duplicate cross-key permissions
 
@@ -155,7 +155,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 4 unchanged
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -26,5 +26,5 @@
+@@ -28,5 +28,5 @@
            level: CAN_VIEW
          - service_principal_name: [UUID]
 -          level: CAN_MANAGE
@@ -168,34 +168,32 @@ update jobs.same_key.permissions
   ~ [user_name='same@example.test']: (remote: not set)
     ~ level: "CAN_MANAGE" → "CAN_VIEW"
 
-Plan: 0 to add, 1 to change, 0 to delete, 4 unchanged
+Plan: 0 to add, 1 to change, 0 to delete, 6 unchanged
 
 >>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[AMBIGUOUS_ID]" | jq '{status, changes, skippedChanges}'
 {
-  "status": "success",
+  "status": "partial",
   "changes": {
     "resources.jobs.ambiguous": {
       "permissions[user_name='[UUID]']": {
-        "operation": "remove"
+        "operation": "skip",
+        "reason": "the principal is declared 2 times in permissions (databricks.yml:27:11, databricks.yml:29:11); keep one declaration"
       },
       "permissions[user_name='[UUID]'].level": {
-        "operation": "remove"
+        "operation": "skip",
+        "reason": "the principal is declared 2 times in permissions (databricks.yml:27:11, databricks.yml:29:11); keep one declaration"
       }
     }
   },
-  "skippedChanges": null
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.ambiguous",
+      "reason": "unapplied_changes"
+    }
+  ]
 }
 
 >>> diff.py databricks.yml.backup databricks.yml
---- databricks.yml.backup
-+++ databricks.yml
-@@ -23,6 +23,4 @@
-       name: test-sync-sp-user-name-ambiguous
-       permissions:
--        - user_name: [UUID]
--          level: CAN_VIEW
-         - service_principal_name: [UUID]
-           level: CAN_VIEW
 
 >>> [CLI] bundle plan
 update jobs.ambiguous.permissions
@@ -206,4 +204,28 @@ update jobs.same_key.permissions
   ~ [user_name='same@example.test']: (remote: not set)
     ~ level: "CAN_MANAGE" → "CAN_VIEW"
 
-Plan: 0 to add, 2 to change, 0 to delete, 3 unchanged
+Plan: 0 to add, 2 to change, 0 to delete, 5 unchanged
+
+=== Lower the level below two declarations, one of them in the target override
+
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[OUTRANKED_ID]" | jq '{status, changes, skippedChanges}'
+{
+  "status": "partial",
+  "changes": {
+    "resources.jobs.outranked": {
+      "permissions[user_name='same@example.test'].level": {
+        "operation": "skip",
+        "value": "CAN_VIEW",
+        "reason": "the principal is declared 2 times in permissions (databricks.yml:38:11, databricks.yml:51:15); keep one declaration"
+      }
+    }
+  },
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.outranked",
+      "reason": "unapplied_changes"
+    }
+  ]
+}
+
+>>> diff.py databricks.yml.backup databricks.yml

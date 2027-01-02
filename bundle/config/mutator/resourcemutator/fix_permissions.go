@@ -139,6 +139,13 @@ func readPrincipal(v dyn.Value) (principal, field string, ignored []string) {
 	return field + ":" + value(field), field, ignored
 }
 
+// PermissionPrincipal returns the identity FixPermissions merges a permission's entries by, or
+// empty if the permission names no principal.
+func PermissionPrincipal(v dyn.Value) string {
+	principal, _, _ := readPrincipal(v)
+	return principal
+}
+
 func ensureCurrentUserMgmtPermissions(permissions dyn.Value, currentUser, resourceType string) (dyn.Value, error) {
 	currentUserHasIsOwner := false
 	currentUserIndCanManage := -1

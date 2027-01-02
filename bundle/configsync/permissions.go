@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -11,6 +12,8 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/dyn"
@@ -173,6 +176,78 @@ func declaredPrincipals(b *bundle.Bundle, resourceKey string) map[string]string 
 		}
 	}
 	return result
+}
+
+// duplicateDeclarationsReason returns why a change to a principal's permission is left unapplied
+// when the resource declares that principal more than once, or "" when it can be written.
+// FixPermissions merges the declarations into the one with the highest level, and only that one
+// is written to, so a removal or a lower level would be undone by the others on the next deploy.
+// The declarations are read from the files, since FixPermissions drops all but one.
+func duplicateDeclarationsReason(b *bundle.Bundle, blocks *blockResolver, resourceKey, fieldPath string, change *ConfigChangeDesc) string {
+	if blocks == nil {
+		return ""
+	}
+	node, err := structpath.ParsePath(fieldPath)
+	if err != nil {
+		return ""
+	}
+	nodes := node.AsSlice()
+	if len(nodes) < 2 {
+		return ""
+	}
+	if key, ok := nodes[0].StringKey(); !ok || key != "permissions" {
+		return ""
+	}
+	key, value, ok := nodes[1].KeyValue()
+	if !ok {
+		return ""
+	}
+	principal := resourcemutator.PermissionPrincipal(dyn.V(map[string]dyn.Value{key: dyn.V(value)}))
+	if principal == "" {
+		return ""
+	}
+	newLevel := ""
+	if len(nodes) == 3 && change.Operation != OperationRemove {
+		if field, ok := nodes[2].StringKey(); ok && field == "level" {
+			newLevel, _ = change.Value.(string)
+		}
+	}
+
+	var permissionsPath *structpath.PatternNode
+	for _, part := range strings.SplitN(resourceKey, ".", 3) {
+		permissionsPath = structpath.NewPatternStringKey(permissionsPath, part)
+	}
+	permissionsPath = structpath.NewPatternStringKey(permissionsPath, "permissions")
+
+	var declarations []string
+	outranking := 0
+	for _, block := range blocks.sortedBlocks() {
+		permissions, _ := preResolvedValueAt(blocks.blocks[block], blocks.candidatePath(block, permissionsPath))
+		sequence, _ := permissions.AsSequence()
+		for _, permission := range sequence {
+			if resourcemutator.PermissionPrincipal(permission) != principal {
+				continue
+			}
+			location := permission.Location()
+			if rel, err := filepath.Rel(b.BundleRootPath, location.File); err == nil {
+				location.File = rel
+			}
+			declarations = append(declarations, location.String())
+			level, _ := permission.Get("level").AsString()
+			if newLevel == "" || resources.CompareLevels(level, newLevel) > 0 {
+				outranking++
+			}
+		}
+	}
+	if len(declarations) < 2 {
+		return ""
+	}
+	// The level is written to the declaration with the highest one, so it takes effect unless
+	// another declaration also outranks it.
+	if newLevel != "" && outranking <= 1 {
+		return ""
+	}
+	return fmt.Sprintf("the principal is declared %d times in permissions (%s); keep one declaration", len(declarations), strings.Join(declarations, ", "))
 }
 
 func (c Changes) set(resourceKey, fieldPath string, change *ConfigChangeDesc) {

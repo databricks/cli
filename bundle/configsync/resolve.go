@@ -348,6 +348,11 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				skipped++
 				continue
 			}
+			if reason := duplicateDeclarationsReason(b, blocks, resourceKey, fieldPath, configChange); reason != "" {
+				leaveUnapplied(ctx, configChange, fullPath, reason)
+				skipped++
+				continue
+			}
 
 			// The add half of a rename carries no source location of its own; the
 			// pair is written from the remove half, which does.

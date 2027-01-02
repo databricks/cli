@@ -34,3 +34,21 @@ resources:
         - task_key: t1
           notebook_task:
             notebook_path: /Shared/notebook
+    outranked:
+      name: test-sync-sp-user-name-outranked
+      permissions:
+        - user_name: same@example.test
+          level: CAN_MANAGE_RUN
+      tasks:
+        - task_key: t1
+          notebook_task:
+            notebook_path: /Shared/notebook
+
+targets:
+  default:
+    resources:
+      jobs:
+        outranked:
+          permissions:
+            - user_name: same@example.test
+              level: CAN_MANAGE
