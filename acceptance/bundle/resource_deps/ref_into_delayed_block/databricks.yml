@@ -1,0 +1,23 @@
+bundle:
+  name: ref-into-delayed-block
+
+resources:
+  clusters:
+    a:
+      cluster_name: a
+      spark_version: 15.4.x-scala2.12
+      node_type_id: i3.xlarge
+      num_workers: 1
+    b:
+      cluster_name: b
+      spark_version: 15.4.x-scala2.12
+      node_type_id: i3.xlarge
+      num_workers: 1
+      # a's aws_attributes are set by the backend, so this is only known after a is created.
+      aws_attributes: ${resources.clusters.a.aws_attributes}
+  registered_models:
+    m:
+      catalog_name: main
+      schema_name: default
+      # A field inside b's aws_attributes, which still holds a reference at plan time.
+      name: model_${resources.clusters.b.aws_attributes.zone_id}

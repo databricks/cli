@@ -1,0 +1,23 @@
+bundle:
+  name: ref-to-ignored-tag
+
+resources:
+  experiments:
+    e:
+      name: /Users/${workspace.current_user.userName}/ref-to-ignored-tag
+      tags:
+        - key: suffix
+          value: ""
+
+  jobs:
+    #TO_ADD:new_job:
+    #TO_ADD:  name: new job
+    placeholder:
+      name: placeholder
+
+  registered_models:
+    m:
+      catalog_name: main
+      schema_name: default
+      # Experiment tag changes are ignored, so the experiment keeps the tag it was created with.
+      name: model${resources.experiments.e.tags[0].value}

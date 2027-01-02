@@ -1,0 +1,21 @@
+bundle:
+  name: block-ref-update
+
+resources:
+  #ADD_UPSTREAM#jobs:
+  #ADD_UPSTREAM#  upstream:
+  #ADD_UPSTREAM#    name: upstream
+  pipelines:
+    a:
+      name: a
+      ingestion_definition:
+        connection_name: my_connection
+        objects:
+          - table:
+              source_table: t
+              destination_catalog: main
+              destination_schema: placeholder
+    b:
+      name: b
+      # ingestion_definition.connection_name recreates a pipeline when it changes, or when the block is removed.
+      ingestion_definition: ${resources.pipelines.a.ingestion_definition}

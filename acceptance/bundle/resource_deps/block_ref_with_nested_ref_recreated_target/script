@@ -1,0 +1,7 @@
+trace $CLI bundle deploy
+
+title "s is recreated under the same ID; b, which copies a reference to s from a, is still updated"
+update_file.py databricks.yml 's3://bucket/one' 's3://bucket/two'
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py //api/2.2/jobs/reset | jq -c '.body.new_settings.name' | sort

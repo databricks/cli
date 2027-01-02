@@ -1,0 +1,29 @@
+
+>>> [CLI] bundle deploy
+Bundle "ref-to-ignored-tag" path: /Workspace/Users/[USERNAME]/.bundle/ref-to-ignored-tag/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/ref-to-ignored-tag/default/files...
+Created experiments.e
+Created jobs.placeholder
+Created registered_models.m
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Point the tag at a new job: the experiment keeps its empty tag, so the model keeps its name
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/ref-to-ignored-tag/default/files...
+Created jobs.new_job
+Skipped registered_models.m: its references resolved to the deployed values, so the planned update is not needed
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 3 unchanged
+
+>>> print_requests.py //api/2.1/unity-catalog/models | jq -c '{method, path, name: .body.name, new_name: .body.new_name}'
+
+=== Point the tag back: the model still keeps its name
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/ref-to-ignored-tag/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
+
+>>> print_requests.py //api/2.1/unity-catalog/models | jq -c '{method, path, name: .body.name, new_name: .body.new_name}'

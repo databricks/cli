@@ -33,6 +33,8 @@ func TestDowngradeAction(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		entry *deployplan.PlanEntry
+		// refTargets are the resources that references resolved at apply point to.
+		refTargets []string
 		// want is the entry's action after the call, and wantStateOnly whether it is a state-only
 		// update: nothing is left to send.
 		want          deployplan.ActionType
@@ -128,6 +130,17 @@ func TestDowngradeAction(t *testing.T) {
 			want: deployplan.Update,
 		},
 		{
+			// A reference carried over from a block of the updated job points to the recreated one.
+			name: "reference target recreated",
+			entry: &deployplan.PlanEntry{
+				Action:    deployplan.Update,
+				DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.updated"}},
+				Changes:   deployplan.Changes{"description": placeholderChange(deployplan.Update, "by alice")},
+			},
+			refTargets: []string{"resources.jobs.recreated"},
+			want:       deployplan.Update,
+		},
+		{
 			name:          "found at a new ID",
 			entry:         &deployplan.PlanEntry{Action: deployplan.Update, ID: "new-id", ChangesID: true, Changes: deployplan.Changes{"description": placeholderChange(deployplan.Update, "by alice")}},
 			want:          deployplan.Update,
@@ -152,7 +165,7 @@ func TestDowngradeAction(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			planned, plannedStateOnly := tt.entry.Action, tt.entry.StateOnly
-			lowered := downgradeAction(t.Context(), adapter, "resources.jobs.consumer", tt.entry, value, testPlan())
+			lowered := downgradeAction(t.Context(), adapter, "resources.jobs.consumer", tt.entry, value, testPlan(), tt.refTargets)
 			assert.Equal(t, tt.want, tt.entry.Action)
 			assert.Equal(t, tt.wantStateOnly, tt.entry.StateOnly)
 			assert.Equal(t, tt.want != planned || tt.wantStateOnly != plannedStateOnly, lowered)
@@ -172,7 +185,7 @@ func TestDowngradeActionMarksMadeUpChanges(t *testing.T) {
 		"description": {Action: deployplan.Update, Old: "by alice", New: "by ${resources.jobs.other.creator_user_name}", Remote: "by alice"},
 		"name":        {Action: deployplan.Update, Old: "old", New: "consumer", Remote: "old"},
 	}}
-	assert.False(t, downgradeAction(t.Context(), adapter, "resources.jobs.consumer", entry, value, testPlan()))
+	assert.False(t, downgradeAction(t.Context(), adapter, "resources.jobs.consumer", entry, value, testPlan(), nil))
 	assert.Equal(t, deployplan.Update, entry.Action)
 	assert.Equal(t, deployplan.Skip, entry.Changes["description"].Action)
 	assert.Equal(t, deployplan.ReasonResolvedUnchanged, entry.Changes["description"].Reason)

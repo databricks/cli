@@ -1,0 +1,23 @@
+bundle:
+  name: block-ref-recreated-target
+
+resources:
+  schemas:
+    s:
+      catalog_name: main
+      name: s
+      storage_root: s3://bucket/one
+  jobs:
+    a:
+      name: a
+      tasks:
+        - task_key: check
+          condition_task:
+            op: NOT_EQUAL
+            left: ${resources.schemas.s.id}
+            right: "0"
+    b:
+      name: b
+      tasks:
+        - task_key: check
+          condition_task: ${resources.jobs.a.tasks[0].condition_task}
