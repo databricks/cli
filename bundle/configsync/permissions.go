@@ -230,13 +230,24 @@ func duplicateDeclarationsReason(b *bundle.Bundle, resourceKey, fieldPath string
 		}
 	}
 
-	locations := make([]string, 0, len(declarations))
+	// An entry repeated through a YAML alias has the anchor's location each time, so it is
+	// named once, with its count.
+	var locations []string
+	counts := make(map[string]int)
 	for _, d := range declarations {
 		location := d.Location
 		if rel, err := filepath.Rel(b.BundleRootPath, location.File); err == nil {
 			location.File = rel
 		}
-		locations = append(locations, location.String())
+		if counts[location.String()] == 0 {
+			locations = append(locations, location.String())
+		}
+		counts[location.String()]++
+	}
+	for i, location := range locations {
+		if n := counts[location]; n > 1 {
+			locations[i] = fmt.Sprintf("%s, %d times through a YAML alias", location, n)
+		}
 	}
 	return fmt.Sprintf("the principal is declared %d times in permissions (%s); keep one declaration", len(declarations), strings.Join(locations, ", "))
 }

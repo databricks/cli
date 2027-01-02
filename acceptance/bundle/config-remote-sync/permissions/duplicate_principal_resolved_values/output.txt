@@ -164,7 +164,7 @@ Set level
     "resources.jobs.alias": {
       "permissions[user_name='same@example.test']": {
         "operation": "skip",
-        "reason": "the principal is declared 2 times in permissions (databricks.yml:41:11, databricks.yml:41:11); keep one declaration"
+        "reason": "the principal is declared 2 times in permissions (databricks.yml:41:11, 2 times through a YAML alias); keep one declaration"
       }
     }
   },
