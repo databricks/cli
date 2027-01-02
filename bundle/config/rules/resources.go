@@ -286,7 +286,6 @@ func resourceKeyHasStar(
 // can still be destroyed, unbound and bound again under a new key.
 //
 //spec:locations exact
-//spec:separate it checks the key of every resource type, not what a resource holds
 func checkResourceKey(
 	_ bool, // presence(resources.*.*)
 	commandVerb string, // b.CommandVerb

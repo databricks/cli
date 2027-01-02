@@ -2552,9 +2552,9 @@ func Final(ctx context.Context, b *bundle.Bundle) (diags diag.Diagnostics) {
 		return diags
 	}
 
-	// check workspace.root_path: checkRootPathOnVolume
+	// check workspace.root_path: checkRootPath
 	if r.Workspace.RootPath != "" {
-		if d := checkRootPathOnVolume(r.Workspace.RootPath); len(d) > 0 {
+		if d := checkRootPath(r.Workspace.RootPath, r.Permissions); len(d) > 0 {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "root_path"), d))
 		}
 	}
@@ -2580,16 +2580,6 @@ func Final(ctx context.Context, b *bundle.Bundle) (diags diag.Diagnostics) {
 	if r.Workspace.ResourcePath != "" {
 		if d := checkWorkspacePathOnVolume(r.Workspace.ResourcePath, "resource_path", r.Workspace.RootPath); len(d) > 0 {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "resource_path"), d))
-		}
-	}
-	if diags.HasError() {
-		return diags
-	}
-
-	// check workspace.root_path: checkSharedRootPermissions
-	if r.Workspace.RootPath != "" {
-		if d := checkSharedRootPermissions(r.Workspace.RootPath, r.Permissions); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "root_path"), d))
 		}
 	}
 	if diags.HasError() {

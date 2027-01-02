@@ -628,11 +628,23 @@ func rewriteWorkspacePath(
 }
 
 // /Volumes holds files, not a workspace: only workspace.artifact_path may be there. A root path
-// there is reported alone, as the paths below it are there with it.
-func checkRootPathOnVolume(
+// there is reported alone, as the paths below it are there with it. A root in /Workspace/Shared is
+// readable and writable by all workspace users, unless the top-level permissions give CAN_MANAGE
+// to the users group.
+func checkRootPath(
 	rootPath string, // workspace.root_path
+	bundlePermissions []resources.Permission, // permissions
 ) diag.Diagnostics {
-	return volumePathError("root_path", rootPath)
+	if !libraries.IsWorkspaceSharedPath(rootPath) {
+		return volumePathError("root_path", rootPath)
+	}
+	for _, p := range bundlePermissions {
+		if p.GroupName == "users" && p.Level == permissions.CAN_MANAGE {
+			return nil
+		}
+	}
+	return warning(fmt.Sprintf("the bundle root path %s is writable by all workspace users", rootPath),
+		"The bundle is configured to use /Workspace/Shared, which will give read/write access to all users. If this is intentional, add CAN_MANAGE for 'group_name: users' permission to your bundle configuration. If the deployment should be restricted, move it to a restricted folder such as /Workspace/Users/<username or principal name>. For more information, see https://docs.databricks.com/dev-tools/bundles/faqs#move-off-shared")
 }
 
 func checkWorkspacePathOnVolume(
@@ -763,26 +775,6 @@ func setArtifactDynamicVersion(
 		return dynamic, hasDynamic
 	}
 	return true, true
-}
-
-// A bundle root in /Workspace/Shared is readable and writable by all workspace users, unless the
-// top-level permissions give CAN_MANAGE to the users group.
-//
-//spec:separate it checks the permissions a shared root needs, not where the path may be
-func checkSharedRootPermissions(
-	workspaceRootPath string, // workspace.root_path
-	bundlePermissions []resources.Permission, // permissions
-) diag.Diagnostics {
-	if !libraries.IsWorkspaceSharedPath(workspaceRootPath) {
-		return nil
-	}
-	for _, p := range bundlePermissions {
-		if p.GroupName == "users" && p.Level == permissions.CAN_MANAGE {
-			return nil
-		}
-	}
-	return warning(fmt.Sprintf("the bundle root path %s is writable by all workspace users", workspaceRootPath),
-		"The bundle is configured to use /Workspace/Shared, which will give read/write access to all users. If this is intentional, add CAN_MANAGE for 'group_name: users' permission to your bundle configuration. If the deployment should be restricted, move it to a restricted folder such as /Workspace/Users/<username or principal name>. For more information, see https://docs.databricks.com/dev-tools/bundles/faqs#move-off-shared")
 }
 
 // The top-level permissions should give the deploying identity CAN_MANAGE, and let the run_as

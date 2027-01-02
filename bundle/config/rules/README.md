@@ -121,8 +121,9 @@ neither a rule nor named by one; `//spec:check`, `//spec:default`, `//spec:rewri
 and `//spec:arg`, which the name and the comments replace; an unknown directive; two rules that
 do the same; a parameter the function does not use (other than `_`); a parameter without a
 comment that is neither a context name below nor a let or an effect; and two checks of the same
-field in the same stage, so that what is valid for a field is read in one function. A check that
-is a concern of its own says why: `//spec:separate <why>`.
+field in the same stage, so that what is valid for a field is read in one function. The field is
+the path the rule names: a check of `resources.*.*` and one of `resources.secrets.*` are of
+different fields.
 
 A rule on a field runs where the field's parents exist: below a map, once for every entry, in any
 order, unless a rule in the loop may end the stage in it (returns an error, merges or waits for an

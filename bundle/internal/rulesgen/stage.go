@@ -329,18 +329,18 @@ func newGroup(name string) *group {
 }
 
 // oneCheckPerField fails when two checks of the same field run in the same stage: what is valid
-// for a field is read in one function. A check that is a concern of its own says why
-// (//spec:separate).
+// for a field is read in one function. The field is the path the rule names, so a check of every
+// resource (resources.*.*) and a check of one resource type are of different fields.
 func oneCheckPerField(all *group, stageOf map[string]int) error {
 	first := map[string]*node{}
 	reported := map[[2]*rule]bool{}
 	var errs []error
 	for _, id := range slices.Sorted(maps.Keys(all.nodes)) {
 		n := all.nodes[id]
-		if n.rule.kind != kindCheck || n.rule.table != "" || n.target == nil || n.rule.separate != "" {
+		if n.rule.kind != kindCheck || n.rule.table != "" || n.target == nil {
 			continue
 		}
-		key := fmt.Sprintf("%d %s", stageOf[id], n.target.path)
+		key := fmt.Sprintf("%d %s", stageOf[id], declaredTarget(n.rule, n.target.path))
 		o, ok := first[key]
 		if !ok {
 			first[key] = n
@@ -353,9 +353,19 @@ func oneCheckPerField(all *group, stageOf map[string]int) error {
 			}
 			if !reported[[2]*rule{a, b}] {
 				reported[[2]*rule{a, b}] = true
-				errs = append(errs, b.errorf("checks %s, as %s does, in %s: merge them into one check, or say why it is separate (//spec:separate <why>)", n.target.path, a.fn, stages[stageOf[id]].name))
+				errs = append(errs, b.errorf("checks %s, as %s does, in %s: merge them into one check", declaredTarget(n.rule, n.target.path), a.fn, stages[stageOf[id]].name))
 			}
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// declaredTarget is the path of the rule's targets that path is expanded from.
+func declaredTarget(r *rule, path string) string {
+	for _, t := range r.targets {
+		if slices.Contains(expandResourceTypes([]string{t}), path) {
+			return t
+		}
+	}
+	return path
 }

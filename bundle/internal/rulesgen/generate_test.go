@@ -242,12 +242,12 @@ func TestGenerateErrors(t *testing.T) {
 			name: "two checks of a field in a stage",
 			src: check("checkA", `return diag.Errorf("a %s", name)`, "name string, // bundle.name") +
 				check("checkB", `return diag.Errorf("%s", name)`, "name string, // bundle.name"),
-			err: "checkB: checks bundle.name, as checkA does, in Final: merge them into one check, or say why it is separate (//spec:separate <why>)",
+			err: "checkB: checks bundle.name, as checkA does, in Final: merge them into one check",
 		},
 		{
-			name: "a separate check without the reason",
-			src:  "//spec:separate\n" + check("checkA", `return diag.Errorf("a %s", name)`, "name string, // bundle.name"),
-			err:  "//spec:separate needs the reason",
+			name: "a separate check",
+			src:  "//spec:separate it checks something else\n" + check("checkA", `return diag.Errorf("a %s", name)`, "name string, // bundle.name"),
+			err:  "//spec:separate is removed: merge the checks of a field in a stage into one",
 		},
 		{
 			name: "a rule disabled for commands",
@@ -568,8 +568,9 @@ func generateSource(t *testing.T, src string) (string, error) {
 	return string(out), err
 }
 
-// A check that says why it is separate may check a field another check of its stage checks.
-func TestSeparateCheckOfAField(t *testing.T) {
-	require.NoError(t, generateFrom(t, check("checkA", `return diag.Errorf("a %s", name)`, "name string, // bundle.name")+
-		"//spec:separate it checks something else\n"+check("checkB", `return diag.Errorf("%s", name)`, "name string, // bundle.name")))
+// A check of every resource and a check of one resource type check different fields.
+func TestCheckOfEveryResourceAndOfOneType(t *testing.T) {
+	err := generateFrom(t, check("checkKey", `return diag.Errorf("%s", key)`, "_ bool, // presence(resources.*.*)", "key string,")+
+		check("checkJob", `return diag.Errorf("job %s", key)`, "_ bool, // presence(resources.jobs.*)", "key string,"))
+	require.NoError(t, err)
 }

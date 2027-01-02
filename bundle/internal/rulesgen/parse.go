@@ -79,9 +79,6 @@ type rule struct {
 	// final: a default, a rewrite or a set on resources that runs in the Final stage, after the
 	// Python code, for a value the Python models must not see (//spec:final).
 	final bool
-	// separate: why a check is a concern of its own, beside another check of its field in its
-	// stage (//spec:separate).
-	separate string
 	// sync: an effect that runs on the goroutine of the rules.
 	sync bool
 	// locations: how a check's diagnostics are located (//spec:locations): "exact", the locations
@@ -310,11 +307,7 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string, com
 			continue
 		}
 		if kind == "separate" {
-			if rest == "" {
-				return nil, r.errorf("//spec:separate needs the reason")
-			}
-			r.separate = rest
-			continue
+			return nil, r.errorf("//spec:separate is removed: merge the checks of a field in a stage into one")
 		}
 		if kind == "disable" {
 			return nil, r.errorf("//spec:disable is replaced by a parameter commandVerb string // b.CommandVerb: the rule tests the command itself")
