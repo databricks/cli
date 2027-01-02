@@ -31,6 +31,9 @@ trace $CLI air logs --help
 title "cancel help"
 trace $CLI air cancel --help
 
+title "convert-to-dabs help"
+trace $CLI air convert-to-dabs --help
+
 title "ssh help: hidden from air --help, documented and marked experimental here"
 trace $CLI air ssh --help
 
