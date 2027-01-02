@@ -86,9 +86,12 @@ func (s *FakeWorkspace) RegisteredModelsUpdate(req Request, fullName string) Res
 			"UpdateRegisteredModel Both new_name and name cannot be specified.")
 	}
 
-	// Either field renames the model, so either can name a taken one.
-	if newName := cmp.Or(updateRequest.NewName, updateRequest.Name); newName != "" {
-		newFullName := existing.CatalogName + "." + existing.SchemaName + "." + strings.ToLower(newName)
+	// Either field renames the model, so either can name a taken one. UC stores the new name
+	// lowercased through either field, as it does a created name (checked on AWS).
+	newName := cmp.Or(updateRequest.NewName, updateRequest.Name)
+	storedName := strings.ToLower(newName)
+	if newName != "" {
+		newFullName := existing.CatalogName + "." + existing.SchemaName + "." + storedName
 		if modelKey(newFullName) != modelKey(fullName) && s.routineOrModelExists(newFullName) {
 			return registeredModelAlreadyExists(newName)
 		}
@@ -98,8 +101,8 @@ func (s *FakeWorkspace) RegisteredModelsUpdate(req Request, fullName string) Res
 	delete(fields, "aliases")
 	applyUpdatedFields(&existing, updateRequest, fields)
 
-	if updateRequest.NewName != "" {
-		existing.Name = strings.ToLower(updateRequest.NewName)
+	if newName != "" {
+		existing.Name = storedName
 	}
 
 	existing.UpdatedAt = s.nowMilli()
