@@ -130,10 +130,6 @@ const (
 	setupUnbound                   // deployed, then the bound resource unbound: it exists, unmanaged
 )
 
-func (k setupKind) String() string {
-	return [...]string{"fresh", "deployed", "unbound"}[k]
-}
-
 func pairSetup(cmds [2]concurrentCommand) setupKind {
 	switch {
 	case cmds[0].needsUnbound || cmds[1].needsUnbound:
