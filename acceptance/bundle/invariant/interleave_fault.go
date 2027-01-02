@@ -622,7 +622,9 @@ var knownFaultBugs = []struct {
 	// released the lock. retry.DeleteWith takes a 404 as success only for a repeat it made itself.
 	{"lock-release-resent-delete-fails", regexp.MustCompile(`^unclean error: \w+: Error: file does not exist: \S*/state/deploy\.lock$`), nil},
 	// The same for the delete of the bundle's root in destroy.
-	{"destroy-root-resent-delete-fails", regexp.MustCompile(`^unclean error: destroy: Error: Path \(\S+\) doesn't exist`), nil},
+	{"destroy-root-resent-delete-fails", regexp.MustCompile(`^unclean error: destroy: Error: Path \(\S+\) doesn't exist`), func(_ *interleavingRun, f *requestFault, rec stepRecord) bool {
+		return f.kind == faultReset && strings.HasSuffix(rec.path, "/workspace/delete")
+	}},
 	// CreateVersion is applied and the connection resets; the SDK sends it again, which the
 	// service rejects: the version is taken, by this command. The CLI looks the version up only
 	// when the error is transient or it holds the deploy lock unforced, so with the lock off (as in
