@@ -13,7 +13,7 @@ set_receiver() {
     $CLI api patch "$agent/notificationSubscription?update_mask=event_subscriptions" --json '{"event_subscriptions":[{"event_type":"ZERO_OPS_NEW_INSIGHT","receivers":[{"destination_id":"'"$1"'"}]}]}' >> LOG.update-subscription
 }
 
-title "Sync a renamed agent and execution identity"
+title "Sync a renamed agent and override the inherited execution identity"
 update=$($CLI api get "$agent" | jq '{
     display_name: (.display_name | sub("monitor$"; "renamed")),
     run_as: {service_principal_name: "33333333-3333-4333-8333-333333333333"}

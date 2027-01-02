@@ -309,7 +309,7 @@ PATCH /api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription update_mas
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
-=== Destroy the agent
+=== Without saved receivers, a denied subscription clear unbinds the agent
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
@@ -321,7 +321,30 @@ The agents and the insights they have produced are permanently lost:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Destroy: 1 deleted
+Warn: destroying resources.zero_ops_agents.monitor: Removed zero_ops_agents.monitor from state (id=[MONITOR_ID_2]); delete permission denied, remote deletion not confirmed: cannot clear notifications: Fault injected by test.
+Destroy: 0 deleted, 1 removed from state
+
+>>> print_requests.py //zero-ops --summary
+PATCH /api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription update_mask=event_subscriptions
+
+=== Without saved receivers, a denied agent deletion also unbinds the agent
+
+>>> [CLI] bundle deployment bind monitor [MONITOR_ID_2] --auto-approve
+Successfully bound zero_ops_agent with an id '[MONITOR_ID_2]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.zero_ops_agents.monitor
+
+This action will result in the deletion of the following ZeroOps agents.
+The agents and the insights they have produced are permanently lost:
+  delete resources.zero_ops_agents.monitor
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Warn: destroying resources.zero_ops_agents.monitor: Removed zero_ops_agents.monitor from state (id=[MONITOR_ID_2]); delete permission denied, remote deletion not confirmed: Fault injected by test.
+Destroy: 0 deleted, 1 removed from state
 
 >>> print_requests.py //zero-ops --summary
 PATCH /api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription update_mask=event_subscriptions

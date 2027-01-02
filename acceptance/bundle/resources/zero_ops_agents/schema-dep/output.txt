@@ -53,6 +53,9 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 {
   "method": "POST",
   "path": "/api/zero-ops/v1/agents",
+  "q": {
+    "zero_ops_agent_id": "[AGENT1_ID]"
+  },
   "body": {
     "automatic_maintenance": {
       "mode": "NO_AUTOMATIC_MAINTENANCE"

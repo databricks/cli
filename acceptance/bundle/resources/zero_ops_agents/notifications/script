@@ -82,6 +82,13 @@ trace print_requests.py //zero-ops --summary
 trace MSYS_NO_PATHCONV=1 $CLI api get "/api/zero-ops/v1/agents/$AGENT/notificationSubscription" | notification_fields
 trace $CLI bundle plan
 
-title "Destroy the agent"
+title "Without saved receivers, a denied subscription clear unbinds the agent"
+fault.py "PATCH /api/zero-ops/v1/agents/$AGENT/notificationSubscription" 403 0 1 PERMISSION_DENIED
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py //zero-ops --summary
+
+title "Without saved receivers, a denied agent deletion also unbinds the agent"
+trace $CLI bundle deployment bind monitor "$AGENT" --auto-approve
+fault.py "DELETE /api/zero-ops/v1/agents/$AGENT" 403 0 1 PERMISSION_DENIED
 trace $CLI bundle destroy --auto-approve
 trace print_requests.py //zero-ops --summary
