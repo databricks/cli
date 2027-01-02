@@ -1,0 +1,29 @@
+# Local only: the round-trip under test, from deployment state to configuration, is the CLI's
+# own, and no_drift covers deploying each config to a workspace. The test server's reads differ
+# from a workspace's in places (see the Postgres exclusions below), so this does not prove that
+# every type generates from what a workspace returns.
+Cloud = false
+
+# Generate does not touch deployment history, so one deploy per config is enough.
+EnvMatrix.DMS = []
+
+# Job runs have no generate command: a run is triggered, not imported.
+EnvMatrixExclude.no_job_run = ["INPUT_CONFIG=job_run.yml.tmpl"]
+EnvMatrixExclude.no_job_run_job_ref = ["INPUT_CONFIG=job_run_job_ref.yml.tmpl"]
+
+# TODO: these types have no generate command yet: the deployment engine state does not map onto the
+# bundle resource. Fix the adapters, then drop the exclusion.
+# Secret scopes: state uses scope/scope_backend_type, the resource name/backend_type.
+EnvMatrixExclude.secret_scope_todo = ["INPUT_CONFIG=secret_scope.yml.tmpl"]
+EnvMatrixExclude.secret_scope_default_backend_todo = ["INPUT_CONFIG=secret_scope_default_backend_type.yml.tmpl"]
+# Secrets: PrepareState clears the metadata fields that RemapState keeps from the remote.
+# DoRead also returns the secret's value, which the fix must not write into the YAML.
+EnvMatrixExclude.secret_todo = ["INPUT_CONFIG=secret.yml.tmpl"]
+# Vector search indexes: PrepareState clears endpoint_uuid, RemapState keeps it.
+EnvMatrixExclude.vector_search_index_todo = ["INPUT_CONFIG=vector_search_index.yml.tmpl"]
+# Genie agents: PrepareState clears the server-set name, etag and timestamps that DoRead keeps.
+EnvMatrixExclude.genie_agent_todo = ["INPUT_CONFIG=genie_agent.yml.tmpl"]
+# Postgres catalogs and synced tables: a workspace returns them without their spec (the fake
+# server echoes it), so there is nothing to generate until the API returns it.
+EnvMatrixExclude.postgres_catalog_todo = ["INPUT_CONFIG=postgres_catalog.yml.tmpl"]
+EnvMatrixExclude.postgres_synced_table_todo = ["INPUT_CONFIG=postgres_synced_table.yml.tmpl"]

@@ -58,7 +58,7 @@ CLOUD_ENV=<env> go test ./acceptance -run TestInvariant -count=1
 # or via deco:
 deco env run -i -n aws-prod-ucws -- go test ./acceptance -run TestInvariant -count=1
 ```
-When `CLOUD_ENV` is non-empty, `TestInvariant` uses `internal.PrepareServerAndClient` (real workspace config, `DATABRICKS_RATE_LIMIT=100`, no custom `RoundTripper`), skips `Cloud = false` suites (`migrate`, `auto-migrate`, `validate_bitmap`), excludes `CONFIG_Cloud=true` entries from `EnvMatrixExclude`, and tags `$UNIQUE_NAME` with `newBundleNamePrefix()` for CI sweep attribution.
+When `CLOUD_ENV` is non-empty, `TestInvariant` uses `internal.PrepareServerAndClient` (real workspace config, `DATABRICKS_RATE_LIMIT=100`, no custom `RoundTripper`), skips `Cloud = false` suites (`migrate`, `auto-migrate`, `generate`, `validate_bitmap`), excludes `CONFIG_Cloud=true` entries from `EnvMatrixExclude`, and tags `$UNIQUE_NAME` with `newBundleNamePrefix()` for CI sweep attribution.
 
 ## Unavoidable Externals Decisions
 

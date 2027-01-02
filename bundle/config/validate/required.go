@@ -29,12 +29,32 @@ func (f *required) Name() string {
 func warnForMissingFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	diags := diag.Diagnostics{}
 
-	trie, err := requiredTrie()
+	err := WalkMissingRequiredFields(b.Config.Value(), func(p dyn.Path, v dyn.Value, field string) {
+		diags = diags.Append(diag.Diagnostic{
+			Severity:  diag.Warning,
+			Summary:   fmt.Sprintf("required field %q is not set", field),
+			Locations: v.Locations(),
+			Paths:     dyn.ToStructPaths(p),
+		})
+	})
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	err = dyn.WalkReadOnly(b.Config.Value(), func(p dyn.Path, v dyn.Value) error {
+	sortDiagnostics(diags)
+
+	return diags
+}
+
+// WalkMissingRequiredFields calls fn for every field that the Go SDK / OpenAPI spec
+// marks as required of the value at p in root and that the value leaves out.
+func WalkMissingRequiredFields(root dyn.Value, fn func(p dyn.Path, v dyn.Value, field string)) error {
+	trie, err := requiredTrie()
+	if err != nil {
+		return err
+	}
+
+	return dyn.WalkReadOnly(root, func(p dyn.Path, v dyn.Value) error {
 		// If the path is not found in the prefix tree, we do not need to validate any required
 		// fields in it.
 		pattern, ok := trie.SearchPath(p)
@@ -63,23 +83,11 @@ func warnForMissingFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostic
 		for _, field := range fields {
 			vv := v.Get(field)
 			if vv.Kind() == dyn.KindInvalid || vv.Kind() == dyn.KindNil {
-				diags = diags.Append(diag.Diagnostic{
-					Severity:  diag.Warning,
-					Summary:   fmt.Sprintf("required field %q is not set", field),
-					Locations: v.Locations(),
-					Paths:     dyn.ToStructPaths(p),
-				})
+				fn(p, v, field)
 			}
 		}
 		return nil
 	})
-	if err != nil {
-		return diag.FromErr(err)
-	}
-
-	sortDiagnostics(diags)
-
-	return diags
 }
 
 // sortDiagnostics orders diagnostics deterministically, since they are collected
