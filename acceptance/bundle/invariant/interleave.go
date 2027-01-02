@@ -288,9 +288,14 @@ func applyMarkerStep(v Variant, cmd int) {
 // default, so only the deployment history service (DMS=true) can keep two deploys apart.
 func disableLock(v Variant) {
 	raw := readConfig(v)
-	config, ok := strings.CutPrefix(raw, "bundle:\n")
-	require.True(v.T(), ok, "the config must start with a bundle: block")
-	config = "bundle:\n  deployment:\n    lock:\n      enabled: false\n" + config
+	// Windows checkouts have CRLF line endings; keep whichever the config uses.
+	first, rest, ok := strings.Cut(raw, "\n")
+	require.True(v.T(), ok && strings.TrimSuffix(first, "\r") == "bundle:", "the config must start with a bundle: block")
+	eol := "\n"
+	if strings.HasSuffix(first, "\r") {
+		eol = "\r\n"
+	}
+	config := first + "\n" + strings.Join([]string{"  deployment:", "    lock:", "      enabled: false"}, eol) + eol + rest
 	require.NoError(v.T(), os.WriteFile(configPath(v), []byte(config), 0o600))
 }
 
