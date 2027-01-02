@@ -1,0 +1,4 @@
+# The deploy targets recording_off, for which the test server answers as the service does while
+# recording changes is turned off. A cloud or Litebox service decides that itself.
+Cloud = false
+Litebox = false

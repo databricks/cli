@@ -1,0 +1,33 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+$CLI catalogs create other &> LOG.catalog
+
+title "A first deploy only creates resources, so it records no planned changes"
+trace $CLI bundle deploy
+trace print_requests.py --dms //plan-entries
+
+title "Update, rename and recreate: each resource gets its changed fields, the password without its values; the recreated secret scope gets no entry"
+trace update_file.py databricks.yml "description: first" "description: second"
+trace update_file.py databricks.yml "timeout_seconds: 60" "timeout_seconds: 120"
+trace update_file.py databricks.yml "first-password" "second-password"
+trace update_file.py databricks.yml "comment: first" "comment: second"
+trace update_file.py databricks.yml "name: renamed_schema" "name: renamed_schema_2"
+trace update_file.py databricks.yml "catalog_name: main
+      comment: second
+    renamed" "catalog_name: other
+      comment: second
+    renamed"
+trace update_file.py databricks.yml "name: scope" "name: renamed_scope"
+trace $CLI bundle plan
+trace $CLI bundle deploy --auto-approve --log-level debug --log-file LOG.deploy-2
+trace print_requests.py --dms //plan-entries
+trace grep -o 'Recorded the planned changes in [^ ]*' LOG.deploy-2
+
+title "A field changed only in the workspace is not recorded, and a resource with nothing else changed gets no entry"
+job_id=$(read_id.py foo)
+trace $CLI jobs update --json "{\"job_id\": $job_id, \"new_settings\": {\"description\": \"edited in the workspace\"}}"
+trace $CLI schemas update main.renamed_schema_2 --comment "edited in the workspace" > LOG.schema-update
+trace update_file.py databricks.yml "timeout_seconds: 120" "timeout_seconds: 180"
+trace $CLI bundle plan
+trace $CLI bundle deploy --log-level debug --log-file LOG.deploy-3
+trace print_requests.py --dms //plan-entries
+trace grep -o 'Recorded the planned changes in [^ ]*' LOG.deploy-3

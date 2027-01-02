@@ -1,0 +1,14 @@
+# A real service, on cloud or in Litebox, keeps recording changes off until its flag is on, so it
+# would only show the rejection, which the other bundle/dms tests already cover on cloud. This test
+# checks that each deploy's changes are stored.
+Cloud = false
+Litebox = false
+
+# The SDK sends the write once after a 500, 502 or 504 or a cut response, so the deploy goes on
+# without those changes, as recording them is best effort. It repeats it after a 429, a 503 or a
+# reset, and the test still checks that the changes are stored then.
+FaultSkip = [
+  "POST /api/2.0/bundle/deployments/*/versions/*/plan-entries:batchCreate 50[024]",
+  "POST /api/2.0/bundle/deployments/*/versions/*/plan-entries:batchCreate 50[024]-after",
+  "POST /api/2.0/bundle/deployments/*/versions/*/plan-entries:batchCreate eof-after",
+]

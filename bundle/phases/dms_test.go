@@ -179,3 +179,68 @@ func TestActionToSDK(t *testing.T) {
 	_, err = actionToSDK(deployplan.Action{ActionType: deployplan.Undefined})
 	assert.Error(t, err)
 }
+
+func TestPlanEntryChangesLeavesOutWhatTheServiceCannotTakeOrDeployDoesNotApply(t *testing.T) {
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.foo": {Action: deployplan.Update, Changes: deployplan.Changes{
+			"name":        {Action: deployplan.Update, Old: "a", New: "b"},
+			"description": {Action: deployplan.Update, Old: "a", New: "b", StateOnly: true, Reason: deployplan.ReasonRemoteAlreadySet},
+			"tags":        {Action: deployplan.Skip, Old: "a", New: "b", Reason: deployplan.ReasonBackendDefault},
+		}},
+		"resources.jobs.rekeyed": {Action: deployplan.Update, StateOnly: true, ChangesID: true, Changes: deployplan.Changes{
+			"name": {Action: deployplan.Update, Old: "a", New: "b", ChangesID: true, Reason: deployplan.ReasonParentRenamed},
+		}},
+		"resources.secrets.token": {Action: deployplan.Update, Changes: deployplan.Changes{
+			"string_value": {Action: deployplan.Update, Old: "a", New: "b"},
+		}},
+	}}
+
+	changed, err := planEntryChanges(plan)
+	require.NoError(t, err)
+
+	assert.Equal(t, []dms.ResourceChanges{{
+		Key:     "jobs.foo",
+		Changes: []dms.FieldChange{{Path: "name", Action: dms.FieldChangeUpdate, OldValue: new(`"a"`), NewValue: new(`"b"`)}},
+	}}, changed)
+}
+
+func TestPlanEntryChangesSendsAFieldWithChangedFieldsBelowWithoutValues(t *testing.T) {
+	// The plan prints such a field as a group of the changed fields below it, without values of
+	// its own: "~ schedule:", then "~ timezone_id: ..." below it.
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.foo": {Action: deployplan.Update, Changes: deployplan.Changes{
+			"schedule":             {Action: deployplan.Update, New: map[string]any{"quartz_cron_expression": "0 0 * * * ?", "timezone_id": "UTC"}},
+			"schedule.timezone_id": {Action: deployplan.Update, Old: "PST", New: "UTC"},
+		}},
+	}}
+
+	changed, err := planEntryChanges(plan)
+	require.NoError(t, err)
+
+	assert.Equal(t, []dms.ResourceChanges{{
+		Key: "jobs.foo",
+		Changes: []dms.FieldChange{
+			{Path: "schedule", Action: dms.FieldChangeUpdate},
+			{Path: "schedule.timezone_id", Action: dms.FieldChangeUpdate, OldValue: new(`"PST"`), NewValue: new(`"UTC"`)},
+		},
+	}}, changed)
+}
+
+func TestPlanEntryChangesListsFieldsInPlanOrder(t *testing.T) {
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.foo": {Action: deployplan.Update, Changes: deployplan.Changes{
+			"libraries[10].whl": {Action: deployplan.Update, Old: "a", New: "b"},
+			"libraries[2].whl":  {Action: deployplan.Update, Old: "a", New: "b"},
+		}},
+	}}
+
+	changed, err := planEntryChanges(plan)
+	require.NoError(t, err)
+
+	require.Len(t, changed, 1)
+	var paths []string
+	for _, change := range changed[0].Changes {
+		paths = append(paths, change.Path)
+	}
+	assert.Equal(t, []string{"libraries[2].whl", "libraries[10].whl"}, paths)
+}

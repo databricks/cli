@@ -99,6 +99,8 @@ type DmsDeployment struct {
 	// one per resource per version, so a resource written twice in a version updates
 	// its operation rather than adding another.
 	Operations map[string]*bundledeployments.Operation
+	// PlanEntries holds the plan entries created with BatchCreatePlanEntries, by entry name.
+	PlanEntries map[string]json.RawMessage
 	// lastSuccessfulVersionID is the highest version completed successfully.
 	// The read path treats a non-empty value as "DMS owns the state";
 	// the SDK Deployment struct does not yet carry this field.
@@ -761,6 +763,167 @@ func (s *FakeWorkspace) BatchUpdateOperations(req Request, deploymentID, version
 		bodies[i] = body
 	}
 	return Response{Body: map[string]any{"operations": bodies}}
+}
+
+// The service's limits on plan entries. It measures an entry as its stored proto; the fake
+// measures the JSON it was sent, which the CLI's own budget also counts.
+const (
+	maxPlanEntriesPerBatch   = 100
+	maxPlanEntryPathBytes    = 1024
+	maxPlanEntryBytes        = 256 * 1024
+	maxVersionPlanEntryBytes = 1024 * 1024
+)
+
+// plannedActions are the operations that can have a plan entry: those that update the resource.
+var plannedActions = []bundledeployments.OperationActionType{
+	bundledeployments.OperationActionTypeOperationActionTypeUpdate,
+	bundledeployments.OperationActionTypeOperationActionTypeUpdateWithId,
+	bundledeployments.OperationActionTypeOperationActionTypeRecreate,
+	bundledeployments.OperationActionTypeOperationActionTypeResize,
+	bundledeployments.OperationActionTypeOperationActionTypeBindAndUpdate,
+}
+
+var fieldChangeActions = []string{"FIELD_CHANGE_ACTION_UPDATE", "FIELD_CHANGE_ACTION_RECREATE", "FIELD_CHANGE_ACTION_UPDATE_WITH_ID"}
+
+// dmsTargetRecordingOff is the target name a test deploys to for the service to answer
+// BatchCreatePlanEntries as it does while recording changes is turned off.
+const dmsTargetRecordingOff = "recording_off"
+
+type dmsPlanEntry struct {
+	Changes []struct {
+		Path          string  `json:"path"`
+		Action        string  `json:"action"`
+		OldValue      *string `json:"old_value"`
+		NewValue      *string `json:"new_value"`
+		ValuesOmitted bool    `json:"values_omitted"`
+	} `json:"changes"`
+	OmittedChangeCount int `json:"omitted_change_count"`
+}
+
+// checkPlanEntry applies the service's checks of one entry that need only the request.
+func checkPlanEntry(field, resourceKey string, raw json.RawMessage) (Response, bool) {
+	if len(raw) > maxPlanEntryBytes {
+		return dmsInvalidArgument(fmt.Sprintf("%s.plan_entry: it takes %d bytes, over the %d byte limit; leave out changes and count them in omitted_change_count", field, len(raw), maxPlanEntryBytes)), false
+	}
+	var entry dmsPlanEntry
+	if err := json.Unmarshal(raw, &entry); err != nil {
+		return Response{StatusCode: 400, Body: map[string]string{"message": err.Error()}}, false
+	}
+	if entry.OmittedChangeCount < 0 {
+		return dmsInvalidArgument(field + ".plan_entry.omitted_change_count must not be negative"), false
+	}
+	resourceType, _, _ := strings.Cut(resourceKey, ".")
+	secret := resourceType == "secrets" || resourceType == "secret_scopes"
+	paths := map[string]bool{}
+	for i, change := range entry.Changes {
+		changeField := fmt.Sprintf("%s.plan_entry.changes[%d]", field, i)
+		hasValue := change.OldValue != nil || change.NewValue != nil
+		switch {
+		case change.Path == "":
+			return dmsInvalidArgument(changeField + ".path is required"), false
+		case len(change.Path) > maxPlanEntryPathBytes:
+			return dmsInvalidArgument(fmt.Sprintf("%s.path must be at most %d bytes", changeField, maxPlanEntryPathBytes)), false
+		case paths[change.Path]:
+			return dmsInvalidArgument(changeField + ".path repeats the path of an earlier change"), false
+		case !slices.Contains(fieldChangeActions, change.Action):
+			return dmsInvalidArgument(changeField + ".action is required and must be a known value"), false
+		case secret && hasValue:
+			return dmsInvalidArgument(changeField + ": old_value and new_value must be unset for a secret or secret scope"), false
+		case change.ValuesOmitted && hasValue:
+			return dmsInvalidArgument(changeField + ": old_value and new_value must be unset when values_omitted is true"), false
+		}
+		paths[change.Path] = true
+	}
+	return Response{}, true
+}
+
+// BatchCreatePlanEntries creates the plan entries of operations of an in-progress version, all
+// or none, as the service does.
+func (s *FakeWorkspace) BatchCreatePlanEntries(req Request, deploymentID, versionID string) Response {
+	var batch struct {
+		Parent   string `json:"parent"`
+		Requests []struct {
+			Parent      string          `json:"parent"`
+			PlanEntryID string          `json:"plan_entry_id"`
+			PlanEntry   json.RawMessage `json:"plan_entry"`
+		} `json:"requests"`
+	}
+	if err := json.Unmarshal(req.Body, &batch); err != nil {
+		return Response{StatusCode: 400, Body: map[string]string{"message": err.Error()}}
+	}
+	parent := "deployments/" + deploymentID + "/versions/" + versionID
+	if batch.Parent != parent {
+		return dmsInvalidArgument("parent must name the version of the request path")
+	}
+	if len(batch.Requests) == 0 || len(batch.Requests) > maxPlanEntriesPerBatch {
+		return dmsInvalidArgument(fmt.Sprintf("requests must contain between 1 and %d entries, got %d", maxPlanEntriesPerBatch, len(batch.Requests)))
+	}
+	batchBytes := 0
+	keys := map[string]bool{}
+	for i, entry := range batch.Requests {
+		field := fmt.Sprintf("requests[%d]", i)
+		switch {
+		case entry.Parent != batch.Parent:
+			return dmsInvalidArgument(field + ".parent must match parent")
+		case entry.PlanEntryID == "":
+			return dmsInvalidArgument(field + ".plan_entry_id is required")
+		case entry.PlanEntry == nil:
+			return dmsInvalidArgument(field + ".plan_entry is required")
+		case keys[entry.PlanEntryID]:
+			return dmsInvalidArgument(field + " repeats the resource of an earlier entry")
+		}
+		if resp, ok := checkPlanEntry(field, entry.PlanEntryID, entry.PlanEntry); !ok {
+			return resp
+		}
+		keys[entry.PlanEntryID] = true
+		batchBytes += len(entry.PlanEntry)
+	}
+
+	defer s.LockUnlock()()
+
+	d, ok := s.DmsDeployments[deploymentID]
+	if !ok {
+		return dmsNotFound("deployment " + deploymentID)
+	}
+	v, ok := d.Versions[versionID]
+	if !ok {
+		return dmsNotFound("version " + versionID)
+	}
+	if v.Status != bundledeployments.VersionStatusVersionStatusInProgress {
+		return dmsInvalidArgument("version " + versionID + " is not in progress")
+	}
+	if d.Deployment.TargetName == dmsTargetRecordingOff {
+		return apiError(400, "FAILED_PRECONDITION", "recording changes is turned off")
+	}
+	for i, entry := range batch.Requests {
+		op, ok := d.Operations[parent+"/operations/"+entry.PlanEntryID]
+		if !ok || !slices.Contains(plannedActions, op.ActionType) {
+			return dmsInvalidArgument(fmt.Sprintf("requests[%d] names no operation of the version that updates the resource", i))
+		}
+		if _, ok := d.PlanEntries[parent+"/plan-entries/"+entry.PlanEntryID]; ok {
+			return apiError(409, "ALREADY_EXISTS", fmt.Sprintf("requests[%d]: the plan entry already exists", i))
+		}
+	}
+	versionBytes := batchBytes
+	for name, entry := range d.PlanEntries {
+		if strings.HasPrefix(name, parent+"/plan-entries/") {
+			versionBytes += len(entry)
+		}
+	}
+	if versionBytes > maxVersionPlanEntryBytes {
+		return apiError(429, "RESOURCE_EXHAUSTED", fmt.Sprintf("the plan entries of version %s would take %d bytes, over the %d byte limit; leave out changes and count them in omitted_change_count", versionID, versionBytes, maxVersionPlanEntryBytes))
+	}
+
+	if d.PlanEntries == nil {
+		d.PlanEntries = map[string]json.RawMessage{}
+	}
+	entries := make([]json.RawMessage, len(batch.Requests))
+	for i, entry := range batch.Requests {
+		name := parent + "/plan-entries/" + entry.PlanEntryID
+		d.PlanEntries[name] = entry.PlanEntry
+		entries[i] = entry.PlanEntry
+	}
+	return Response{Body: map[string]any{"plan_entries": entries}}
 }
 
 func (s *FakeWorkspace) ListResources(deploymentID string) Response {

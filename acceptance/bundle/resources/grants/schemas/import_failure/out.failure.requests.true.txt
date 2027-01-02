@@ -17,6 +17,29 @@
   }
 }
 {
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/plan-entries:batchCreate",
+  "body": {
+    "parent": "deployments/[DEPLOYMENT_ID]/versions/2",
+    "requests": [
+      {
+        "parent": "deployments/[DEPLOYMENT_ID]/versions/2",
+        "plan_entry_id": "schemas.grants_schema.grants",
+        "plan_entry": {
+          "changes": [
+            {
+              "path": "[principal='[USERNAME]'].privileges[0]",
+              "action": "FIELD_CHANGE_ACTION_UPDATE",
+              "old_value": "\"CREATE_TABLE\"",
+              "new_value": "\"USE_SCHEMA\""
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+{
   "method": "PATCH",
   "path": "/api/2.1/unity-catalog/permissions/schema/main.schema_grants_import_failure_[UNIQUE_NAME]",
   "body": {

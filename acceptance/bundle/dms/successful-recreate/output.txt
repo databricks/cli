@@ -145,6 +145,29 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
   }
 }
 {
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/plan-entries:batchCreate",
+  "body": {
+    "parent": "deployments/[DEPLOYMENT_ID]/versions/2",
+    "requests": [
+      {
+        "parent": "deployments/[DEPLOYMENT_ID]/versions/2",
+        "plan_entry_id": "schemas.foo",
+        "plan_entry": {
+          "changes": [
+            {
+              "path": "catalog_name",
+              "action": "FIELD_CHANGE_ACTION_RECREATE",
+              "old_value": "\"main\"",
+              "new_value": "\"dms_other_[UNIQUE_NAME]\""
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+{
   "method": "PATCH",
   "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/schemas.foo",
   "q": {

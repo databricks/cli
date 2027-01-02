@@ -68,6 +68,29 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
     "version_type": "VERSION_TYPE_DEPLOY"
   }
 }
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/plan-entries:batchCreate",
+  "body": {
+    "parent": "deployments/[DEPLOYMENT_ID]/versions/2",
+    "requests": [
+      {
+        "parent": "deployments/[DEPLOYMENT_ID]/versions/2",
+        "plan_entry_id": "jobs.foo",
+        "plan_entry": {
+          "changes": [
+            {
+              "path": "name",
+              "action": "FIELD_CHANGE_ACTION_UPDATE",
+              "old_value": "\"foo\"",
+              "new_value": "\"renamed\""
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
 
 === A destroy doesn't record the attempt, even with the variable set
 

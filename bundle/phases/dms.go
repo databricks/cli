@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/deployplan/plantext"
 	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
@@ -211,7 +212,74 @@ func prepareDeploymentHistory(ctx context.Context, b *bundle.Bundle, plan *deplo
 		return err
 	}
 	logDeploymentVersion(ctx, b)
+	// Best effort: the service rejects the call while recording changes is turned off, and an
+	// older one lacks it, so the deploy goes on without them.
+	if err := recordPlanEntries(ctx, b, plan); err != nil {
+		log.Debugf(ctx, "Not recording the planned changes of this deployment: %s", err)
+	}
 	return nil
+}
+
+// recordPlanEntries sends the new version the field changes of each resource it updates or
+// recreates, so the history shows what each deployment changed.
+func recordPlanEntries(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) error {
+	changed, err := planEntryChanges(plan)
+	if err != nil {
+		return err
+	}
+	db := &b.DeploymentBundle
+	bestEffortCtx, cancel := dms.BestEffortContext(ctx)
+	defer cancel()
+	return dms.RecordPlanEntries(bestEffortCtx, b.WorkspaceClient(ctx), dms.VersionName(db.StateDB.DeploymentID, db.StateDB.VersionID), changed)
+}
+
+// planEntryChanges lists, for each resource that deploy updates or recreates in the workspace,
+// the changes it applies, with their old and new values as "bundle plan" prints them. A field
+// whose old and new values are the same changed only in the workspace and is left out, and so is
+// a resource with no field left. Secrets and secret scopes are left out whole: the service takes
+// no values for them, and the plan holds a secret's plaintext.
+func planEntryChanges(plan *deployplan.Plan) ([]dms.ResourceChanges, error) {
+	var changed []dms.ResourceChanges
+	for _, action := range plan.GetActions() {
+		entry := plan.Plan[action.ResourceKey]
+		key := strings.TrimPrefix(action.ResourceKey, dms.StatePrefix)
+		group, _, _ := strings.Cut(key, ".")
+		if (entry.Action != deployplan.Update && entry.Action != deployplan.Recreate) || entry.IsStateOnly() || group == "secrets" || group == "secret_scopes" {
+			continue
+		}
+		values, err := plantext.EntryValues(entry)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", action.ResourceKey, err)
+		}
+		var changes []dms.FieldChange
+		for _, v := range values {
+			if v.Unchanged {
+				continue
+			}
+			changes = append(changes, dms.FieldChange{
+				Path:          v.Path,
+				Action:        fieldChangeAction(entry.Changes[v.Path]),
+				OldValue:      v.Old,
+				NewValue:      v.New,
+				ValuesOmitted: v.Hidden,
+			})
+		}
+		if len(changes) > 0 {
+			changed = append(changed, dms.ResourceChanges{Key: key, Changes: changes})
+		}
+	}
+	return changed, nil
+}
+
+func fieldChangeAction(change *deployplan.ChangeDesc) dms.FieldChangeAction {
+	switch {
+	case change.Action == deployplan.Recreate:
+		return dms.FieldChangeRecreate
+	case change.ChangesID:
+		return dms.FieldChangeUpdateWithID
+	default:
+		return dms.FieldChangeUpdate
+	}
 }
 
 // prepareDestroyHistory records the approved destroy without changing its state source.

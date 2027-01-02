@@ -278,6 +278,60 @@ func nodeLines(n *node, depth int, refs map[string]string, verbose bool) ([]line
 	return lines, nil
 }
 
+// changeValues are the values of one change that the plan compares.
+type changeValues struct {
+	was, now, remote value
+	// hidden is set when the plan shows hiddenText in place of the values.
+	hidden bool
+}
+
+// readChange reads the values of change, with the reference that deploy resolves
+// in place of the new value. name is the field's name or path.
+func readChange(name string, change *deployplan.ChangeDesc, ref string) (changeValues, error) {
+	was, err := newValue(change.Old)
+	if err != nil {
+		return changeValues{}, err
+	}
+	now, err := newValue(change.New)
+	if err != nil {
+		return changeValues{}, err
+	}
+	if ref != "" {
+		// The plan holds a placeholder for a value that deploy resolves; the
+		// reference says what it will be.
+		now = value{raw: ref, present: true, text: quote(ref)}
+	}
+	remote, err := newValue(change.Remote)
+	if err != nil {
+		return changeValues{}, err
+	}
+	if isContentHash(remote.raw) && !isContentHash(was.raw) {
+		// The remote reports a digest of the content (hashed_fields) while the
+		// state holds the content: they always differ, and the plan does not act
+		// on the remote value.
+		remote = was
+	}
+	hidden := deployplan.IsPlaintextCredential(name) || deployplan.IsRedacted(was.raw) || deployplan.IsRedacted(now.raw) || deployplan.IsRedacted(remote.raw)
+	return changeValues{was: was, now: now, remote: remote, hidden: hidden}, nil
+}
+
+// oldNewSpans returns the old and the new value as the plan prints them when it
+// compares them with each other only: a long value is cut around what differs.
+func oldNewSpans(was, now value, ref string) (oldSpans, newSpans line) {
+	switch {
+	case was.present && now.present && ref != "":
+		// The value is known only after deploy: there is no edit to point at.
+		return wholeValues(was, now)
+	case was.present && now.present:
+		return diffValues(was, now)
+	case now.present:
+		return nil, line{{now.truncated(maxValueWidth), styleNone}}
+	case was.present:
+		return line{{was.truncated(maxValueWidth), styleNone}}, nil
+	}
+	return nil, nil
+}
+
 // fieldLines renders one changed field. On one line, "~ name: old → new (notes)":
 // the arrow goes from the value of the last deploy to the value in the config,
 // and the remote value is the first note, shown when it differs from the last
@@ -288,31 +342,12 @@ func nodeLines(n *node, depth int, refs map[string]string, verbose bool) ([]line
 //
 // An empty name is the whole value of the resource, shown without a name.
 func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOptions) ([]line, error) {
-	was, err := newValue(change.Old)
+	values, err := readChange(name, change, opts.ref)
 	if err != nil {
 		return nil, err
 	}
-	now, err := newValue(change.New)
-	if err != nil {
-		return nil, err
-	}
-	if opts.ref != "" {
-		// The plan holds a placeholder for a value that deploy resolves; the
-		// reference says what it will be.
-		now = value{raw: opts.ref, present: true, text: quote(opts.ref)}
-	}
-	remoteVal, err := newValue(change.Remote)
-	if err != nil {
-		return nil, err
-	}
-	if isContentHash(remoteVal.raw) && !isContentHash(was.raw) {
-		// The remote reports a digest of the content (hashed_fields) while the
-		// state holds the content: they always differ, and the plan does not act
-		// on the remote value.
-		remoteVal = was
-	}
+	was, now, remoteVal, hidden := values.was, values.now, values.remote, values.hidden
 	hasFieldsBelow := opts.hasFieldsBelow
-	hidden := deployplan.IsPlaintextCredential(name) || deployplan.IsRedacted(was.raw) || deployplan.IsRedacted(now.raw) || deployplan.IsRedacted(remoteVal.raw)
 
 	// label says what the change does beyond updating the field; it is the
 	// last note.
@@ -362,17 +397,10 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	case unchanged:
 		// Only the remote value differs: the config value is shown once.
 		newSpans = configSpans
-	case was.present && now.present && opts.ref != "":
-		// The value is known only after deploy: there is no edit to point at.
-		oldSpans, newSpans = wholeValues(was, now)
 	case three:
 		oldSpans, newSpans = threeOld, threeNew
-	case was.present && now.present:
-		oldSpans, newSpans = diffValues(was, now)
-	case now.present:
-		newSpans = line{{now.truncated(maxValueWidth), styleNone}}
-	case was.present:
-		oldSpans = line{{was.truncated(maxValueWidth), styleNone}}
+	default:
+		oldSpans, newSpans = oldNewSpans(was, now, opts.ref)
 	}
 
 	// A field that the remote does not return (input-only) has no remote value
