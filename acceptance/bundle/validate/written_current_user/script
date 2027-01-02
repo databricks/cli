@@ -1,0 +1,14 @@
+# A workspace.current_user section in the configuration is an error at its location; the CLI always asks the workspace.
+for target in written_user written_user_development written_short_name_only; do
+  title "$target"
+  trace musterr $CLI bundle validate -t $target
+done
+
+title "deploy fails the same way"
+trace musterr $CLI bundle deploy -t written_user
+
+title "commands that only load the bundle ignore the section"
+trace $CLI current-user me -t written_user | gron.py | grep userName
+
+title "without the section, references to the current user resolve to the workspace's user"
+trace $CLI bundle validate -o json | gron.py | grep -E 'current_user.userName|jobs.job.name'

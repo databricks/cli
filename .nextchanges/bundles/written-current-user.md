@@ -1,0 +1,1 @@
+* Reject a `workspace.current_user` section written in the configuration; it used to replace the user the workspace reports, and made the CLI crash in development mode. ([#9543](https://github.com/databricks/cli/pull/9543))

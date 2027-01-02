@@ -34,6 +34,7 @@ func LoadDefaultTarget(ctx context.Context, b *bundle.Bundle) {
 		return
 	}
 	recordConfig(ctx, b)
+	bundle.ApplyContext(ctx, b, mutator.DropWrittenCurrentUser())
 }
 
 func LoadNamedTarget(ctx context.Context, b *bundle.Bundle, target string) {
@@ -49,6 +50,7 @@ func LoadNamedTarget(ctx context.Context, b *bundle.Bundle, target string) {
 		return
 	}
 	recordConfig(ctx, b)
+	bundle.ApplyContext(ctx, b, mutator.DropWrittenCurrentUser())
 }
 
 // recordConfig starts the bundle bitmap from the config as the user wrote it: the
