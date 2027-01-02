@@ -46,9 +46,9 @@ rm_bin=$(command -v rm)
 ls_bin=$(command -v ls)
 
 # use_home HOME [ID] isolates HOME with Cursor's config dir present, and stores
-# the machine id ID (default: treatment-machine, whose holdout bucket is in the
-# treatment arm; holdout-machine is in the holdout), so the arm does not
-# depend on a random id. The user has not agreed to auto-install yet.
+# the machine id ID (default: treatment-machine, whose holdout bucket is 80;
+# holdout-machine has bucket 5, which a holdout would hold out), so the arm
+# does not depend on a random id. The user has not agreed to auto-install yet.
 #
 # Auto-install acts only on agents whose config directory exists, and installs
 # plugins through agent CLIs found on PATH. without_agents keeps both inside the test.

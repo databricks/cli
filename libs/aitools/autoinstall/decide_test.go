@@ -135,13 +135,8 @@ func TestDecide(t *testing.T) {
 			in.State = State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: in.Now}
 		}, want: ReasonNoConsent},
 		{name: "consent before the gate", modify: func(in *Inputs) { in.State = State{}; in.GateOn = false }, want: ReasonNoConsent},
-		{name: "consent before the holdout", modify: func(in *Inputs) { in.State = State{}; in.Bucket = 0 }, want: ReasonNoConsent},
 		{name: "settled version before the consent", modify: func(in *Inputs) { in.State = State{LastVersion: "1.30.0", LastRun: in.Now} }, want: ReasonAlreadyRan},
 		{name: "gate off", modify: func(in *Inputs) { in.GateOn = false }, want: ReasonGateOff},
-		{name: "gate off hides the holdout", modify: func(in *Inputs) { in.GateOn = false; in.Bucket = 0 }, want: ReasonGateOff},
-		{name: "holdout", modify: func(in *Inputs) { in.Bucket = HoldoutPercent - 1 }, want: ReasonSkippedHoldout},
-		{name: "first bucket is holdout", modify: func(in *Inputs) { in.Bucket = 0 }, want: ReasonSkippedHoldout},
-		{name: "last bucket is treatment", modify: func(in *Inputs) { in.Bucket = 99 }, want: ReasonRun},
 
 		{name: "skipped command before everything", modify: func(in *Inputs) {
 			in.SkippedCommand = true
@@ -170,6 +165,21 @@ func TestDecide(t *testing.T) {
 			tc.modify(&in)
 			assert.Equal(t, tc.want, Decide(in))
 		})
+	}
+}
+
+// No machine is held out: every bucket installs.
+func TestDecideHoldsOutNoBucket(t *testing.T) {
+	for bucket := range 100 {
+		in := Inputs{
+			State:   State{Consented: true},
+			Version: "1.30.0",
+			Now:     time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
+			GateOn:  true,
+			Bucket:  bucket,
+		}
+		assert.False(t, InHoldout(bucket), "bucket %d", bucket)
+		assert.Equal(t, ReasonRun, Decide(in), "bucket %d", bucket)
 	}
 }
 
