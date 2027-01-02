@@ -395,7 +395,7 @@ const snapshotUploadDurationKey = "snapshot.upload"
 
 // LogDeployTelemetry logs a telemetry event for a bundle deploy command.
 func LogDeployTelemetry(ctx context.Context, b *bundle.Bundle, errMsg string) {
-	errMsg = telemetry.ScrubErrorMessage(errMsg)
+	errMsg = telemetry.ScrubErrorMessage(errMsg, bundle.SelectedFileName(ctx, b))
 	b.Telemetry.DeploymentHistoryEnabled = new(b.DeploymentBundle.StateDB.RecordsHistory())
 	b.Telemetry.ImmutableSnapshotUsed = new(len(b.Config.Resources.Snapshots) > 0)
 	if d, ok := b.DeploymentBundle.DeployDurations.Load(resources.SnapshotKey); ok {

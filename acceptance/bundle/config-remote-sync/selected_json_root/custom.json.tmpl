@@ -1,0 +1,12 @@
+{
+  "bundle": {"name": "test-bundle-$UNIQUE_NAME"},
+  "resources": {
+    "jobs": {
+      "my_job": {
+        "name": "test-job-$UNIQUE_NAME",
+        "max_concurrent_runs": 1,
+        "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/Users/{{workspace_user_name}}/notebook"}}]
+      }
+    }
+  }
+}

@@ -72,7 +72,7 @@ Error: failed to perform target override for target=bad: variable undefined_var 
 >>> DATABRICKS_BUNDLE_ROOT=missing musterr [CLI] bundle config-remote-sync -p myprofile
 Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="missing": stat missing: no such file or directory
 
-The DATABRICKS_BUNDLE_ROOT environment variable must point to an existing directory that contains a bundle configuration file.
+The DATABRICKS_BUNDLE_ROOT environment variable must point to an existing directory that contains a bundle configuration file, or to a bundle configuration file.
 
 
 >>> print_requests.py //telemetry-ext | jq '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | {error_message, error_category}'

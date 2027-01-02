@@ -3,6 +3,8 @@ package bundle
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
@@ -71,6 +73,94 @@ func TestBundleLocalStateDir(t *testing.T) {
 	assert.Equal(t, filepath.Join(projectDir, ".databricks", "bundle", "default"), cacheDir)
 }
 
+func TestLoadSelectedConfigFile(t *testing.T) {
+	ctx := t.Context()
+	t.Setenv("DATABRICKS_BUNDLE_TMP", "")
+
+	for _, tc := range []struct {
+		desc     string
+		files    []string
+		load     string
+		selected bool
+		cacheDir string
+	}{
+		// The file the directory alone loads behaves as the directory.
+		{desc: "conventional file", files: []string{"databricks.yml", "custom.json"}, load: "databricks.yml", cacheDir: "bundle"},
+		{desc: "file next to databricks.yml", files: []string{"databricks.yml", "custom.json"}, load: "custom.json", selected: true, cacheDir: "bundle-custom.json"},
+		{desc: "file without a conventional root", files: []string{"custom.json"}, load: "custom.json", selected: true, cacheDir: "bundle-custom.json"},
+		// The directory alone loads nothing here, since it has two conventional roots.
+		{desc: "one of two conventional roots", files: []string{"databricks.yml", "bundle.yml"}, load: "databricks.yml", selected: true, cacheDir: "bundle-databricks.yml"},
+	} {
+		t.Run(tc.desc, func(t *testing.T) {
+			projectDir := t.TempDir()
+			for _, name := range tc.files {
+				require.NoError(t, os.WriteFile(filepath.Join(projectDir, name), nil, 0o644))
+			}
+			path := filepath.Join(projectDir, tc.load)
+
+			b, err := Load(ctx, path)
+			require.NoError(t, err)
+			assert.Equal(t, projectDir, b.BundleRootPath)
+			if tc.selected {
+				assert.Equal(t, path, b.SelectedConfigFile)
+			} else {
+				assert.Empty(t, b.SelectedConfigFile)
+			}
+
+			configFile, err := b.RootConfigFile()
+			require.NoError(t, err)
+			assert.Equal(t, path, configFile)
+
+			b.Config.Bundle.Target = "default"
+			assert.Equal(t, filepath.Join(projectDir, ".databricks", tc.cacheDir, "default"), b.GetLocalStateDir(ctx))
+		})
+	}
+}
+
+func TestLoadAliasOfConventionalFile(t *testing.T) {
+	ctx := t.Context()
+	projectDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(projectDir, "databricks.yml"), nil, 0o644))
+	if err := os.Symlink("databricks.yml", filepath.Join(projectDir, "link.yml")); err != nil {
+		t.Skipf("cannot create a symlink: %s", err)
+	}
+
+	b, err := Load(ctx, filepath.Join(projectDir, "link.yml"))
+	require.NoError(t, err)
+	assert.Empty(t, b.SelectedConfigFile)
+	assert.Equal(t, "bundle", b.CacheDirName())
+}
+
+func TestLoadSelectedConfigFileThroughLinkAndParent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows resolves .. before links")
+	}
+	ctx := t.Context()
+	projectDir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(projectDir, "real", "sub"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(projectDir, "real", "custom.json"), nil, 0o644))
+	// The file a text-only cleaning of link/../custom.json names.
+	require.NoError(t, os.WriteFile(filepath.Join(projectDir, "custom.json"), nil, 0o644))
+	require.NoError(t, os.Symlink(filepath.Join(projectDir, "real", "sub"), filepath.Join(projectDir, "link")))
+
+	// Not filepath.Join, which would clean link/.. away as text.
+	b, err := Load(ctx, projectDir+"/link/../custom.json")
+	require.NoError(t, err)
+	want, err := filepath.EvalSymlinks(filepath.Join(projectDir, "real"))
+	require.NoError(t, err)
+	assert.Equal(t, want, b.BundleRootPath)
+	assert.Equal(t, filepath.Join(want, "custom.json"), b.SelectedConfigFile)
+}
+
+func TestSelectedFileName(t *testing.T) {
+	ctx := t.Context()
+	assert.Equal(t, "custom.json", SelectedFileName(ctx, &Bundle{SelectedConfigFile: filepath.Join("dir", "custom.json")}))
+	assert.Empty(t, SelectedFileName(ctx, &Bundle{SelectedConfigFile: filepath.Join("dir", "databricks.yml")}))
+	assert.Empty(t, SelectedFileName(ctx, &Bundle{}))
+	t.Setenv(env.RootVariable, filepath.Join("dir", "custom.json"))
+	assert.Equal(t, "custom.json", SelectedFileName(t.Context(), nil))
+}
+
 func TestBundleLocalStateDirOverride(t *testing.T) {
 	ctx := t.Context()
 	projectDir := t.TempDir()
@@ -94,6 +184,37 @@ func TestBundleLocalStateDirOverride(t *testing.T) {
 	// format is <DATABRICKS_BUNDLE_TMP>/<target>
 	assert.NoError(t, err)
 	assert.Equal(t, filepath.Join(bundleTmpDir, "default"), cacheDir)
+}
+
+func TestSelectedConfigFileLocalStateDirOverride(t *testing.T) {
+	ctx := t.Context()
+	projectDir := t.TempDir()
+	otherDir := t.TempDir()
+	bundleTmpDir := t.TempDir()
+	for _, path := range []string{
+		filepath.Join(projectDir, "databricks.yml"),
+		filepath.Join(projectDir, "custom.json"),
+		filepath.Join(projectDir, "other.json"),
+		filepath.Join(otherDir, "custom.json"),
+	} {
+		require.NoError(t, os.WriteFile(path, nil, 0o644))
+	}
+	t.Setenv("DATABRICKS_BUNDLE_TMP", bundleTmpDir)
+	stateDir := func(path string) string {
+		b, err := Load(ctx, path)
+		require.NoError(t, err)
+		b.Config.Bundle.Target = "default"
+		return b.GetLocalStateDir(ctx)
+	}
+
+	assert.Equal(t, filepath.Join(bundleTmpDir, "default"), stateDir(filepath.Join(projectDir, "databricks.yml")))
+	custom := stateDir(filepath.Join(projectDir, "custom.json"))
+	assert.Equal(t, bundleTmpDir, filepath.Dir(filepath.Dir(custom)))
+	assert.True(t, strings.HasPrefix(filepath.Base(filepath.Dir(custom)), "bundle-custom.json-"), custom)
+	assert.NotEqual(t, custom, stateDir(filepath.Join(projectDir, "other.json")))
+	assert.NotEqual(t, custom, stateDir(filepath.Join(otherDir, "custom.json")))
+	t.Chdir(projectDir)
+	assert.Equal(t, custom, stateDir("custom.json"))
 }
 
 func TestBundleMustLoadSuccess(t *testing.T) {

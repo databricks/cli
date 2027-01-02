@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"regexp"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/env"
@@ -12,28 +14,36 @@ import (
 	"github.com/databricks/cli/libs/folders"
 )
 
+// configFileNamePattern limits a selected file's name, which names its local cache
+// directory: file sync and globs match that path as a pattern, and a directory name
+// has a length limit.
+var configFileNamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+
 // getRootEnv returns the value of the bundle root environment variable
 // if it is set and points to a directory that contains a bundle configuration
-// file. If the environment variable is set but does not point to such a
-// directory, it returns diagnostics. If the environment variable is not set,
-// it returns an empty string.
+// file, or to a bundle configuration file itself. If the environment variable
+// is set but points to neither, it returns diagnostics. If the environment
+// variable is not set, it returns an empty string.
 func getRootEnv(ctx context.Context) (string, diag.Diagnostics) {
 	path, ok := env.Root(ctx)
 	if !ok {
 		return "", nil
 	}
 	stat, err := os.Stat(path)
-	if err == nil && !stat.IsDir() {
-		err = errors.New("not a directory")
-	}
-	if err == nil {
+	switch {
+	case err != nil:
+	case stat.IsDir():
 		_, err = config.FileNames.FindInPath(path)
+	case !stat.Mode().IsRegular() || !config.IsConfigFile(path):
+		err = errors.New("not a directory or a .yml, .yaml or .json file")
+	case !configFileNamePattern.MatchString(filepath.Base(path)):
+		err = errors.New("the file name must be at most 128 letters, digits, '.', '_' or '-'")
 	}
 	if err != nil {
 		return "", diag.Diagnostics{{
 			Severity: diag.Error,
 			Summary:  fmt.Sprintf(`Invalid bundle root %s="%s": %s`, env.RootVariable, path, err),
-			Detail:   fmt.Sprintf("The %s environment variable must point to an existing directory that contains a bundle configuration file.", env.RootVariable),
+			Detail:   fmt.Sprintf("The %s environment variable must point to an existing directory that contains a bundle configuration file, or to a bundle configuration file.", env.RootVariable),
 		}}
 	}
 	return path, nil

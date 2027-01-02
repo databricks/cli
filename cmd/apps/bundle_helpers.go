@@ -28,7 +28,7 @@ func makeArgsOptionalWithBundle(cmd *cobra.Command, usage string) {
 		if len(args) > 1 {
 			return fmt.Errorf("accepts at most 1 arg(s), received %d", len(args))
 		}
-		if !hasBundleConfig() && len(args) != 1 {
+		if !hasBundleConfig(cmd.Context()) && len(args) != 1 {
 			return missingAppNameError(cmd)
 		}
 		return nil

@@ -72,6 +72,179 @@ resources:
 	assert.NotContains(t, modified, blankLineMarker)
 }
 
+func TestApplyChangesToYAML_SelectedJSONFile(t *testing.T) {
+	ctx := logdiag.InitContext(t.Context())
+	tmpDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "databricks.yml"), []byte("bundle:\n  name: other\n"), 0o644))
+	original := `{
+  "bundle": {"name": "selected"},
+  "resources": {"jobs": {"job": {"name": "job \ud83d\ude00", "timeout_seconds": 3600, "max_concurrent_runs": 9007199254740993, "email_notifications": {"no_alert_for_skipped_runs": true}}}}
+}
+`
+	jsonPath := filepath.Join(tmpDir, "custom.json")
+	require.NoError(t, os.WriteFile(jsonPath, []byte(original), 0o644))
+
+	b, err := bundle.Load(ctx, jsonPath)
+	require.NoError(t, err)
+	mutator.DefaultMutators(ctx, b)
+	require.False(t, logdiag.HasError(ctx))
+
+	changes := Changes{
+		"resources.jobs.job": ResourceChanges{
+			"timeout_seconds":     &ConfigChangeDesc{Operation: OperationReplace, Value: 7200},
+			"email_notifications": &ConfigChangeDesc{Operation: OperationRemove},
+			"tags":                &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"team": "a"}},
+		},
+	}
+	preResolved, _ := LoadPreResolvedConfig(ctx, b)
+	fieldChanges, skippedResources, skipped, err := ResolveChanges(ctx, b, changes, preResolved, nil)
+	require.NoError(t, err)
+	require.Empty(t, skippedResources)
+	require.Empty(t, skipped)
+
+	fileChanges, err := ApplyChangesToYAML(ctx, b, fieldChanges)
+	require.NoError(t, err)
+	require.Len(t, fileChanges, 1)
+	assert.Equal(t, jsonPath, fileChanges[0].Path)
+	// Untouched members keep their layout; only the changed values are written anew.
+	assert.Equal(t, `{
+  "bundle": {"name": "selected"},
+  "resources": {"jobs": {"job": {"name": "job \ud83d\ude00", "timeout_seconds": 7200, "max_concurrent_runs": 9007199254740993, "tags": {
+          "team": "a"
+        }}}}
+}
+`, fileChanges[0].ModifiedContent)
+}
+
+// A selected link is saved at its target, so the target's extension sets the format.
+func TestApplyChangesToYAML_SelectedYAMLLinkToJSONFile(t *testing.T) {
+	ctx := logdiag.InitContext(t.Context())
+	tmpDir := t.TempDir()
+	jsonPath := filepath.Join(tmpDir, "real.json")
+	require.NoError(t, os.WriteFile(jsonPath, []byte(`{"bundle": {"name": "selected"}, "resources": {"jobs": {"job": {"name": "job", "timeout_seconds": 3600}}}}`+"\n"), 0o644))
+	link := filepath.Join(tmpDir, "custom.yml")
+	if err := os.Symlink("real.json", link); err != nil {
+		t.Skipf("cannot create a symlink: %s", err)
+	}
+
+	b, err := bundle.Load(ctx, link)
+	require.NoError(t, err)
+	mutator.DefaultMutators(ctx, b)
+	require.False(t, logdiag.HasError(ctx))
+
+	changes := Changes{
+		"resources.jobs.job": ResourceChanges{
+			"timeout_seconds": &ConfigChangeDesc{Operation: OperationReplace, Value: 7200},
+		},
+	}
+	preResolved, _ := LoadPreResolvedConfig(ctx, b)
+	fieldChanges, _, _, err := ResolveChanges(ctx, b, changes, preResolved, nil)
+	require.NoError(t, err)
+
+	fileChanges, err := ApplyChangesToYAML(ctx, b, fieldChanges)
+	require.NoError(t, err)
+	require.Len(t, fileChanges, 1)
+	assert.Equal(t, `{"bundle": {"name": "selected"}, "resources": {"jobs": {"job": {"name": "job", "timeout_seconds": 7200}}}}`+"\n", fileChanges[0].ModifiedContent)
+}
+
+func TestEncodeJSON(t *testing.T) {
+	for _, tc := range []struct {
+		desc, original, updated, want, err string
+	}{
+		{
+			desc:     "a CRLF file keeps CRLF in what is written anew",
+			original: "{\r\n  \"a\": 1\r\n}\r\n",
+			updated:  `{"a": 1, "b": {"c": 2}}`,
+			want:     "{\r\n  \"a\": 1,\r\n  \"b\": {\r\n    \"c\": 2\r\n  }\r\n}\r\n",
+		},
+		{
+			desc:     "a number YAML cannot read stays as written",
+			original: `{"a": 1e400, "b": 1}`,
+			updated:  `{"a": 1e400, "b": 2}`,
+			want:     `{"a": 1e400, "b": 2}`,
+		},
+		{
+			desc:     "a key twice in one object is not saved",
+			original: `{"a": 1, "a": 2}`,
+			updated:  `{"a": 3}`,
+			err:      `the file has the key "a" twice in one object`,
+		},
+	} {
+		t.Run(tc.desc, func(t *testing.T) {
+			doc := &yaml.Node{}
+			require.NoError(t, yaml.Unmarshal([]byte(tc.updated), doc))
+			got, err := encodeJSON([]byte(tc.original), doc)
+			if tc.err != "" {
+				assert.ErrorContains(t, err, tc.err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, string(got))
+		})
+	}
+}
+
+func TestApplyChangesToYAML_SelectedJSONFileWithYAMLComments(t *testing.T) {
+	ctx := logdiag.InitContext(t.Context())
+	tmpDir := t.TempDir()
+	jsonPath := filepath.Join(tmpDir, "custom.json")
+	require.NoError(t, os.WriteFile(jsonPath, []byte(`# kept by hand
+{"bundle": {"name": "selected"}, "resources": {"jobs": {"job": {"name": "job", "timeout_seconds": 3600}}}}
+`), 0o644))
+
+	b, err := bundle.Load(ctx, jsonPath)
+	require.NoError(t, err)
+	mutator.DefaultMutators(ctx, b)
+	require.False(t, logdiag.HasError(ctx))
+
+	changes := Changes{
+		"resources.jobs.job": ResourceChanges{
+			"timeout_seconds": &ConfigChangeDesc{Operation: OperationReplace, Value: 7200},
+		},
+	}
+	preResolved, _ := LoadPreResolvedConfig(ctx, b)
+	fieldChanges, _, _, err := ResolveChanges(ctx, b, changes, preResolved, nil)
+	require.NoError(t, err)
+
+	// Rewriting the file whole would drop its comment, so the apply fails and nothing is saved.
+	_, err = ApplyChangesToYAML(ctx, b, fieldChanges)
+	assert.ErrorContains(t, err, "the file is not JSON")
+}
+
+func TestApplyChangesToYAML_IncludedJSONFileWithoutSelectedFile(t *testing.T) {
+	ctx := logdiag.InitContext(t.Context())
+	tmpDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "databricks.yml"), []byte("bundle:\n  name: b\ninclude:\n  - job.json\n"), 0o644))
+	jsonPath := filepath.Join(tmpDir, "job.json")
+	require.NoError(t, os.WriteFile(jsonPath, []byte(`{"resources": {"jobs": {"job": {"name": "job", "timeout_seconds": 3600}}}}`+"\n"), 0o644))
+
+	b, err := bundle.Load(ctx, tmpDir)
+	require.NoError(t, err)
+	mutator.DefaultMutators(ctx, b)
+	require.False(t, logdiag.HasError(ctx))
+
+	changes := Changes{
+		"resources.jobs.job": ResourceChanges{
+			"timeout_seconds": &ConfigChangeDesc{Operation: OperationReplace, Value: 7200},
+		},
+	}
+	preResolved, _ := LoadPreResolvedConfig(ctx, b)
+	fieldChanges, _, _, err := ResolveChanges(ctx, b, changes, preResolved, nil)
+	require.NoError(t, err)
+
+	fileChanges, err := ApplyChangesToYAML(ctx, b, fieldChanges)
+	require.NoError(t, err)
+	require.Len(t, fileChanges, 1)
+	assert.Equal(t, jsonPath, fileChanges[0].Path)
+	// Without DATABRICKS_BUNDLE_ROOT selecting a file, the output is YAML, as it always was.
+	assert.Equal(t, `"resources":
+  "jobs":
+    "job":
+      "name": "job"
+      "timeout_seconds": 7200
+`, fileChanges[0].ModifiedContent)
+}
+
 // for readability of test cases
 func nl(s string) string {
 	return strings.TrimPrefix(s, "\n")
@@ -1117,4 +1290,19 @@ targets:
 	}
 
 	assert.Empty(t, sourceDocs{}.addSkipReason(filepath.Join(t.TempDir(), "missing.yml"), "a.b", ""))
+}
+
+// TestSourceDocsReadJSONAsLoaded fences that a .json file is read as loading reads it:
+// a surrogate pair escape, which the YAML parser rejects, leaves the file readable.
+func TestSourceDocsReadJSONAsLoaded(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "custom.json")
+	require.NoError(t, os.WriteFile(file, []byte(`{"description": "\ud83d\ude80", "merged": {"b": 2}, "scalar": "x"}`), 0o644))
+
+	key, addPath := sourceDocs{}.written(file, "merged.a", "", false)
+	assert.False(t, key)
+	assert.Equal(t, "merged.a", addPath)
+	key, addPath = sourceDocs{}.written(file, "merged.b", "", true)
+	assert.False(t, key)
+	assert.Empty(t, addPath)
+	assert.Equal(t, "the file sets a parent of it to a scalar", sourceDocs{}.addSkipReason(file, "scalar.c", ""))
 }

@@ -90,6 +90,28 @@ func TestSaveFiles_EmptyList(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestSaveFiles_SelectedConfigFileSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "configs", "real.json")
+	require.NoError(t, os.MkdirAll(filepath.Dir(target), 0o755))
+	require.NoError(t, os.WriteFile(target, []byte("{}"), 0o644))
+	link := filepath.Join(dir, "custom.json")
+	if err := os.Symlink(filepath.Join("configs", "real.json"), link); err != nil {
+		t.Skipf("cannot create a symlink: %s", err)
+	}
+
+	b := &bundle.Bundle{SelectedConfigFile: link}
+	err := SaveFiles(t.Context(), b, []FileChange{{Path: link, ModifiedContent: `{"a": 1}`}})
+	require.NoError(t, err)
+
+	info, err := os.Lstat(link)
+	require.NoError(t, err)
+	assert.NotZero(t, info.Mode()&os.ModeSymlink, "the link stays a link")
+	content, err := os.ReadFile(target)
+	require.NoError(t, err)
+	assert.Equal(t, `{"a": 1}`, string(content))
+}
+
 func TestWriteResultTextReportsSkippedResources(t *testing.T) {
 	skipped := []SkippedChange{
 		{ResourceKey: "resources.jobs.a", Reason: SkipReasonClusterPolicyNotFound, PolicyID: "p1"},

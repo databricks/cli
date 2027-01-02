@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/dyn/dynvar"
@@ -93,6 +94,12 @@ func resolveTrigger(b *bundle.Bundle) (trigger, error) {
 	// scp-like SSH form, and an ssh:// URL would be a different webhook than the HTTPS one.
 	if err != nil || u.Scheme != "https" {
 		return trigger{}, errors.New("auto-deploy needs the HTTPS URL of the repository, but the origin URL is not one. Set bundle.git.origin_url to the HTTPS URL")
+	}
+
+	// The trigger names the configuration file, and nothing confirms that the service deploys
+	// one that directory discovery would not load, rather than the directory's own.
+	if b.SelectedConfigFile != "" {
+		return trigger{}, fmt.Errorf("auto-deploy does not support the configuration file %s that %s selects. To use auto-deploy, move it to a directory of its own as databricks.yml", filepath.Base(b.SelectedConfigFile), env.RootVariable)
 	}
 
 	configFile, err := config.FileNames.FindInPath(b.BundleRootPath)

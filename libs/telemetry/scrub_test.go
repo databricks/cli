@@ -211,3 +211,11 @@ func TestScrubForTelemetry_Combined(t *testing.T) {
 
 	assert.Equal(t, expected, scrubForTelemetry(msg))
 }
+
+func TestScrubErrorMessage_FileNames(t *testing.T) {
+	msg := "no value assigned to required variable x. Variables are usually assigned in my-project.json, " +
+		"see /home/user/project/my-project.json"
+	expected := "no value assigned to required variable x. Variables are usually assigned in [REDACTED_FILE](json), " +
+		"see [REDACTED_PATH](json)"
+	assert.Equal(t, expected, ScrubErrorMessage(msg, "my-project.json", ""))
+}

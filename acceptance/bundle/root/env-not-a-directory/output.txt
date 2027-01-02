@@ -1,7 +1,7 @@
 
 >>> musterr DATABRICKS_BUNDLE_ROOT=notadir.txt [CLI] bundle validate
-Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="notadir.txt": not a directory
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="notadir.txt": not a directory or a .yml, .yaml or .json file
 
-The DATABRICKS_BUNDLE_ROOT environment variable must point to an existing directory that contains a bundle configuration file.
+The DATABRICKS_BUNDLE_ROOT environment variable must point to an existing directory that contains a bundle configuration file, or to a bundle configuration file.
 
 Found 1 error

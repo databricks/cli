@@ -120,7 +120,7 @@ func targetVariableValue(ctx context.Context, b *bundle.Bundle, target string, r
 			return dyn.InvalidValue, err
 		}
 		fileDefault, _ := dyn.Get(file, name)
-		definition, err = setVariable(ctx, definition, &v, name, fileDefault)
+		definition, err = setVariable(ctx, definition, &v, name, fileDefault, b.RootConfigFileName(), VariableOverridesPath(b, "<target>"))
 		if err != nil {
 			return dyn.InvalidValue, err
 		}

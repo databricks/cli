@@ -128,6 +128,10 @@ func Load(path string) (*Root, diag.Diagnostics) {
 func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 	r := Root{}
 
+	if filepath.Ext(path) == ".json" {
+		raw = ReadableJSON(raw)
+	}
+
 	// Load configuration tree from YAML.
 	v, diags, err := yamlloader.LoadYAMLWithDiagnostics(path, bytes.NewBuffer(raw))
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -15,17 +16,21 @@ import (
 	"sync"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/yamlutil"
 	"go.yaml.in/yaml/v4"
 )
 
-// ApplyChangesToYAML generates YAML files for the given field changes.
+// ApplyChangesToYAML generates the configuration files for the given field changes.
+// They are YAML, except the .json files of a bundle whose root DATABRICKS_BUNDLE_ROOT
+// selects as a file, which stay JSON.
 func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []FieldChange) ([]FileChange, error) {
 	originalFiles := make(map[string][]byte)
 	docs := make(map[string]*yaml.Node)
 	fileFieldChanges := make(map[string][]FieldChange)
+	jsonFiles := make(map[string]bool)
 
 	for _, fieldChange := range fieldChanges {
 		filePath := fieldChange.FilePath
@@ -36,8 +41,19 @@ func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []Fi
 				return nil, fmt.Errorf("failed to read file %s: %w", filePath, err)
 			}
 			originalFiles[filePath] = content
+			// The file written is the one whose format counts, a link's target.
+			writePath, err := savePath(b, filePath)
+			if err != nil {
+				return nil, fmt.Errorf("failed to resolve file %s: %w", filePath, err)
+			}
+			// Only the opt-in writes JSON: other bundles keep the output they always had.
+			jsonFiles[filePath] = b != nil && b.SelectedConfigFile != "" && filepath.Ext(writePath) == ".json"
+			parsed := content
+			if jsonFiles[filePath] {
+				parsed = config.ReadableJSON(content)
+			}
 			doc := &yaml.Node{}
-			if err := yaml.Unmarshal(preserveBlankLines(content), doc); err != nil {
+			if err := yaml.Unmarshal(preserveBlankLines(parsed), doc); err != nil {
 				return nil, fmt.Errorf("failed to parse file %s: %w", filePath, err)
 			}
 			docs[filePath] = doc
@@ -52,22 +68,29 @@ func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []Fi
 
 	var result []FileChange
 	for filePath, doc := range docs {
-		// TODO: A good alternative approach is to remove parent nodes during the Resolve phase,
-		// when all of their keys/items are removed, but this should be tested for edge cases.
-		// In this case flow style will never appear because empty nodes are never serialized and we won't need clearFlowStyleAlongPath
-		for _, fieldChange := range fileFieldChanges[filePath] {
-			for _, candidate := range fieldChange.writePaths() {
-				clearFlowStyleAlongPath(doc, candidate)
+		var modified []byte
+		var err error
+		if jsonFiles[filePath] {
+			modified, err = encodeJSON(originalFiles[filePath], doc)
+		} else {
+			// TODO: A good alternative approach is to remove parent nodes during the Resolve phase,
+			// when all of their keys/items are removed, but this should be tested for edge cases.
+			// In this case flow style will never appear because empty nodes are never serialized and we won't need clearFlowStyleAlongPath
+			for _, fieldChange := range fileFieldChanges[filePath] {
+				for _, candidate := range fieldChange.writePaths() {
+					clearFlowStyleAlongPath(doc, candidate)
+				}
 			}
+			modified, err = encodeYAML(doc)
+			modified = restoreBlankLines(modified)
 		}
-		modified, err := encodeYAML(doc)
 		if err != nil {
 			return nil, fmt.Errorf("failed to encode %s: %w", filePath, err)
 		}
 		result = append(result, FileChange{
 			Path:            filePath,
 			OriginalContent: string(originalFiles[filePath]),
-			ModifiedContent: string(restoreBlankLines(modified)),
+			ModifiedContent: string(modified),
 		})
 	}
 
@@ -324,12 +347,21 @@ func (d sourceDocs) doc(file string) *yaml.Node {
 	if !ok {
 		doc = &yaml.Node{}
 		content, err := os.ReadFile(file)
-		if err != nil || yaml.Unmarshal(content, doc) != nil || len(doc.Content) != 1 {
+		if err != nil || yaml.Unmarshal(loadedContent(file, content), doc) != nil || len(doc.Content) != 1 {
 			doc = nil
 		}
 		d[file] = doc
 	}
 	return doc
+}
+
+// loadedContent returns a file's content as config.LoadFromBytes parses it, so that the
+// surrogate pair escapes of a .json file, which the YAML parser rejects, read the same.
+func loadedContent(file string, content []byte) []byte {
+	if filepath.Ext(file) == ".json" {
+		return config.ReadableJSON(content)
+	}
+	return content
 }
 
 // written reports whether the key is written at either path, and the path whose mapping

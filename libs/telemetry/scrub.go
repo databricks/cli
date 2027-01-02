@@ -12,8 +12,20 @@ const maxErrorMessageLength = 500
 // ScrubErrorMessage scrubs sensitive paths and PII from an error message and
 // truncates it to maxErrorMessageLength, producing a value safe to attach to a
 // telemetry event. The result is still treated as privileged data in-region.
-func ScrubErrorMessage(msg string) string {
+// fileNames are the names of files the user chose, which are redacted too, since
+// bare file names are otherwise kept.
+func ScrubErrorMessage(msg string, fileNames ...string) string {
 	msg = scrubForTelemetry(msg)
+	for _, name := range fileNames {
+		if name == "" {
+			continue
+		}
+		label := "[REDACTED_FILE]"
+		if ext := path.Ext(name); knownExtensions[ext] {
+			label += "(" + ext[1:] + ")"
+		}
+		msg = strings.ReplaceAll(msg, name, label)
+	}
 	if len(msg) > maxErrorMessageLength {
 		msg = msg[:maxErrorMessageLength]
 	}

@@ -104,7 +104,7 @@ func newBlockResolver(ctx context.Context, b *bundle.Bundle) *blockResolver {
 			log.Debugf(ctx, "config-remote-sync: cannot parse %s, treating its sequences as unsplit: %v", file, diags.Error())
 			continue
 		}
-		r.sources[file] = contents
+		r.sources[file] = loadedContent(file, contents)
 		r.registerBlock(parsed.Value(), sourceBlock{file: file})
 		if r.target != "" {
 			r.registerBlock(parsed.Value(), sourceBlock{override: true, file: file})

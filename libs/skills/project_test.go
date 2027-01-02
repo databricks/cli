@@ -270,6 +270,25 @@ func TestLocalProjectScanFromASubfolderOfABundle(t *testing.T) {
 	assert.Equal(t, []string{"alpha", "beta"}, deep.MustSkills())
 }
 
+// DATABRICKS_BUNDLE_ROOT can name the bundle's configuration file: its folder is
+// then the root, even when it holds no databricks.yml.
+func TestLocalProjectScanWithABundleRootFile(t *testing.T) {
+	const manifest = `{"version": "1.0.0", "skills": {
+		"beta": {"version": "1.0.0", "description": "B.", "files": ["SKILL.md"], "project_files": ["app.yaml"]}}}`
+	catalogDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(catalogDir, "manifest.json"), []byte(manifest), 0o644))
+	bundle := t.TempDir()
+	writeProjectFiles(t, bundle, "custom.json", "app.yaml")
+
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", catalogDir)
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_BUNDLE_ROOT", filepath.Join(bundle, "custom.json"))
+	scan := LocalProjectScan(ctx, t.TempDir())
+	assert.True(t, scan.Databricks)
+	assert.Equal(t, []string{"beta"}, scan.Skills)
+}
+
 // A bundle file in the home folder, or above it, is no Databricks signal for hints:
 // the upward search stops below the home folder, and the home folder's own bundle
 // files do not count. A bundle file two levels below home still makes a project.

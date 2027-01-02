@@ -20,7 +20,7 @@ func (m *entryPoint) Name() string {
 }
 
 func (m *entryPoint) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
-	path, err := config.FileNames.FindInPath(b.BundleRootPath)
+	path, err := b.RootConfigFile()
 	if err != nil {
 		return diag.FromErr(err)
 	}
