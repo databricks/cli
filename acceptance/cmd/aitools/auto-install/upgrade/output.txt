@@ -94,6 +94,7 @@ Installing Databricks skills for Cursor...
 Using skills version 0.4.0
 Fetching skills manifest...
 Installed 2 skills in [TEST_TMP_DIR]/pinned-home/.databricks/aitools/skills.
+Automatic skill updates are on for this machine. Turn off: databricks aitools auto-install disable
 
 === upgrade to 1.33.0 pinned to 0.3.0 over an explicit 0.4.0 install: no downgrade, nothing printed, not retried
 
@@ -122,6 +123,7 @@ Installing Databricks skills for Cursor...
 Using skills version 0.3.0
 Fetching skills manifest...
 Installed 3 skills in [TEST_TMP_DIR]/existing-home/.databricks/aitools/skills.
+Automatic skill updates are on for this machine. Turn off: databricks aitools auto-install disable
 
 === upgrade to 1.31.0 over an installation of a machine whose user never answered: updated, and the installation counts as the consent
 

@@ -1,0 +1,1 @@
+* `databricks aitools install` now says, after the first global install, that automatic skill updates are on and how to turn them off, or how to update the installed plugins. ([#9223](https://github.com/databricks/cli/pull/9223))

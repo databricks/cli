@@ -9,6 +9,7 @@ import (
 
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -21,7 +22,7 @@ func TestLegacySkillsInstallDelegatesToInstall(t *testing.T) {
 	setupTestAgents(t)
 	calls := setupInstallMock(t)
 
-	ctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
+	ctx := telemetry.WithNewLogger(dbr.MockRuntime(cmdio.MockDiscard(t.Context()), dbr.Environment{}))
 	cmd := newLegacySkillsInstallCmd()
 	cmd.SetContext(ctx)
 
@@ -39,7 +40,7 @@ func TestLegacySkillsInstallForwardsSkillName(t *testing.T) {
 	setupTestAgents(t)
 	calls := setupInstallMock(t)
 
-	ctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
+	ctx := telemetry.WithNewLogger(dbr.MockRuntime(cmdio.MockDiscard(t.Context()), dbr.Environment{}))
 	cmd := newLegacySkillsInstallCmd()
 	cmd.SetContext(ctx)
 
@@ -54,7 +55,7 @@ func TestLegacySkillsInstallExecuteNoArgs(t *testing.T) {
 	setupTestAgents(t)
 	calls := setupInstallMock(t)
 
-	ctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
+	ctx := telemetry.WithNewLogger(dbr.MockRuntime(cmdio.MockDiscard(t.Context()), dbr.Environment{}))
 	cmd := newLegacySkillsInstallCmd()
 	cmd.SetContext(ctx)
 	cmd.SetArgs([]string{})
@@ -71,7 +72,7 @@ func TestLegacySkillsInstallExecuteWithSkillName(t *testing.T) {
 	setupTestAgents(t)
 	calls := setupInstallMock(t)
 
-	ctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
+	ctx := telemetry.WithNewLogger(dbr.MockRuntime(cmdio.MockDiscard(t.Context()), dbr.Environment{}))
 	cmd := newLegacySkillsInstallCmd()
 	cmd.SetContext(ctx)
 	cmd.SetArgs([]string{"databricks"})
@@ -87,7 +88,7 @@ func TestLegacySkillsInstallForwardsExperimental(t *testing.T) {
 	setupTestAgents(t)
 	calls := setupInstallMock(t)
 
-	ctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
+	ctx := telemetry.WithNewLogger(dbr.MockRuntime(cmdio.MockDiscard(t.Context()), dbr.Environment{}))
 	cmd := newLegacySkillsInstallCmd()
 	cmd.SetContext(ctx)
 	cmd.SetArgs([]string{"--experimental"})
@@ -100,7 +101,7 @@ func TestLegacySkillsInstallForwardsExperimental(t *testing.T) {
 }
 
 func TestLegacySkillsInstallExecuteRejectsTwoArgs(t *testing.T) {
-	ctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
+	ctx := telemetry.WithNewLogger(dbr.MockRuntime(cmdio.MockDiscard(t.Context()), dbr.Environment{}))
 	cmd := newLegacySkillsInstallCmd()
 	cmd.SetContext(ctx)
 	cmd.SetArgs([]string{"a", "b"})
@@ -122,7 +123,7 @@ func TestLegacySkillsListDelegatesToListFn(t *testing.T) {
 		return nil
 	}
 
-	ctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
+	ctx := telemetry.WithNewLogger(dbr.MockRuntime(cmdio.MockDiscard(t.Context()), dbr.Environment{}))
 	cmd := newLegacySkillsListCmd()
 	cmd.SetContext(ctx)
 
@@ -141,7 +142,7 @@ func TestLegacySkillsInstallKeepsTelemetryAuthConfig(t *testing.T) {
 		return nil
 	})
 
-	ctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
+	ctx := telemetry.WithNewLogger(dbr.MockRuntime(cmdio.MockDiscard(t.Context()), dbr.Environment{}))
 	ctx = env.Set(ctx, "DATABRICKS_CLI_DISABLE_TELEMETRY", "")
 	cmd := newLegacySkillsInstallCmd()
 	cmd.SetContext(ctx)
@@ -168,7 +169,7 @@ func TestLegacySkillsInstallPrintsNoErrorOrUsageItself(t *testing.T) {
 	os.Stderr, os.Stdout = w, w
 	t.Cleanup(func() { os.Stderr, os.Stdout = origStderr, origStdout })
 
-	ctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
+	ctx := telemetry.WithNewLogger(dbr.MockRuntime(cmdio.MockDiscard(t.Context()), dbr.Environment{}))
 	cmd := newLegacySkillsInstallCmd()
 	cmd.SetContext(ctx)
 	runErr := cmd.RunE(cmd, nil)

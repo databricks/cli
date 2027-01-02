@@ -26,3 +26,13 @@ trace $CLI aitools install --skills-only --scope=global
 trace print_telemetry
 chmod 755 "$HOME/.cursor/skills"
 trace ls "$HOME/.config/opencode/skills"
+
+title "a named agent that gets no skills fails the run while another one gets them, and the run says it turned automatic updates on"
+sethome home3
+export XDG_CONFIG_HOME="$HOME/.config"
+mkdir -p "$HOME/.cursor/skills" "$HOME/.config/opencode"
+chmod 555 "$HOME/.cursor/skills"
+musterr trace env DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 $CLI aitools install --skills-only --scope=global --agents=cursor,opencode
+trace print_telemetry
+chmod 755 "$HOME/.cursor/skills"
+trace ls "$HOME/.config/opencode/skills"
