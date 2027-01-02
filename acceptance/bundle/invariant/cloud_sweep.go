@@ -65,6 +65,9 @@ type sweeper struct {
 	// list returns the type's objects whose name contains substr. It filters on the server where
 	// the API can, so a list doesn't page through a whole shared workspace.
 	list func(ctx context.Context, api SweepAPI, substr string) ([]SweptObject, error)
+	// listSince replaces list for a type whose list can't filter by name and would page through
+	// all the workspace has: it lists only what started since then (SweepOptions.Since).
+	listSince func(ctx context.Context, api SweepAPI, substr string, since time.Time) ([]SweptObject, error)
 	// remove deletes an object for good. Where the plain delete only trashes it and the trashed
 	// object keeps a name or quota taken, it purges it too.
 	remove func(ctx context.Context, api SweepAPI, o SweptObject) error
@@ -108,7 +111,7 @@ const BundleFilesType = "bundle_files"
 // cloudSweepers holds a sweeper for each type in SweepOrder.
 var cloudSweepers = map[string]sweeper{
 	// A deleted job's runs stay, an active one running (seen on AWS, 2027-01-02).
-	"job_runs":  {list: listJobRuns, remove: removeJobRun},
+	"job_runs":  {listSince: listJobRuns, remove: removeJobRun},
 	"jobs":      {list: listJobs, remove: postID("/api/2.2/jobs/delete", "job_id", true)},
 	"pipelines": {list: listPipelines, remove: deletePath("/api/2.0/pipelines/")},
 	// An app stays DELETING for minutes, and keeps counting toward the workspace's app limit.
@@ -218,19 +221,17 @@ var CloudSkipped = map[string]string{
 	"genie_agents":                 "a delete only trashes it, with no purge",
 	"genie_spaces":                 "a delete only trashes it, with no purge",
 	"internal_immutable_snapshots": "an internal upload of the bundle's files that no config creates",
-	// jobs/delete leaves the job's runs, an active one running, and nothing lists the runs of a
-	// deleted job (AWS, 2026-12). The bundle's destroy deletes the job and leaves the run by design.
-	"mcp_services":           "no sweeper yet",
-	"model_services":         "no sweeper yet",
-	"postgres_branches":      "no sweeper yet",
-	"postgres_catalogs":      "no sweeper yet",
-	"postgres_data_apis":     "no sweeper yet",
-	"postgres_databases":     "no sweeper yet",
-	"postgres_endpoints":     "no sweeper yet",
-	"postgres_roles":         "no sweeper yet",
-	"postgres_synced_tables": "no sweeper yet",
-	"quality_monitors":       "no sweeper yet",
-	"synced_database_tables": "no sweeper yet",
+	"mcp_services":                 "no sweeper yet",
+	"model_services":               "no sweeper yet",
+	"postgres_branches":            "no sweeper yet",
+	"postgres_catalogs":            "no sweeper yet",
+	"postgres_data_apis":           "no sweeper yet",
+	"postgres_databases":           "no sweeper yet",
+	"postgres_endpoints":           "no sweeper yet",
+	"postgres_roles":               "no sweeper yet",
+	"postgres_synced_tables":       "no sweeper yet",
+	"quality_monitors":             "no sweeper yet",
+	"synced_database_tables":       "no sweeper yet",
 }
 
 // SweepCounts is how many matching objects of each type a sweep found before it deleted and after.
@@ -248,6 +249,9 @@ type SweepOptions struct {
 	// Substr is what the name has; Match, if not nil, must also accept it.
 	Substr string
 	Match  func(name string) bool
+	// Since is the earliest the swept objects were made, such as the start of the batch or of the
+	// subtest, for the types with listSince. Zero is any time, for a sweep of old batches.
+	Since time.Time
 	// DryRun only lists.
 	DryRun bool
 	// Wait is how long Sweep keeps deleting what is still there, Poll how long it waits before it
@@ -280,7 +284,7 @@ func Sweep(ctx context.Context, api SweepAPI, opts SweepOptions) (SweepCounts, e
 	var errs []error
 	for _, t := range order {
 		for attempt := 0; ; attempt++ {
-			found, err := listMatching(ctx, api, t, substr, match, logf, opts.Poll)
+			found, err := listMatching(ctx, api, t, substr, opts.Since, match, logf, opts.Poll)
 			if err != nil {
 				// The other types are still swept: one type's API being off, say the legacy
 				// model registry, mustn't leave the rest behind.
@@ -328,8 +332,13 @@ func Sweep(ctx context.Context, api SweepAPI, opts SweepOptions) (SweepCounts, e
 // objects, as Unity Catalog's model list does on a model deleted midway.
 const listAttempts = 3
 
-func listMatching(ctx context.Context, api SweepAPI, t, substr string, match func(string) bool, logf func(string, ...any), poll time.Duration) ([]SweptObject, error) {
-	found, err := retryList(ctx, t, logf, poll, func() ([]SweptObject, error) { return cloudSweepers[t].list(ctx, api, substr) })
+func listMatching(ctx context.Context, api SweepAPI, t, substr string, since time.Time, match func(string) bool, logf func(string, ...any), poll time.Duration) ([]SweptObject, error) {
+	found, err := retryList(ctx, t, logf, poll, func() ([]SweptObject, error) {
+		if s := cloudSweepers[t]; s.listSince != nil {
+			return s.listSince(ctx, api, substr, since)
+		}
+		return cloudSweepers[t].list(ctx, api, substr)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("sweep: %w", err)
 	}

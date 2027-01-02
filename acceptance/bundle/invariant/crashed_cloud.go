@@ -1,6 +1,8 @@
 package invariant
 
 import (
+	"time"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -47,9 +49,10 @@ func (b *cloudBackend) reachCut(v Variant, c crashCut) (*timeline, *end) {
 		t.Skip("on cloud, a deploy can't be stopped after WAL lines but before its first node write")
 	}
 	useNewBundle(v)
+	started := time.Now()
 	got := newEnd(v)
 	// Cleanups run last first, so the sweep runs after the destroy, even one that failed.
-	t.Cleanup(func() { sweepSubtest(v, b.plan) })
+	t.Cleanup(func() { sweepSubtest(v, b.plan, started) })
 	t.Cleanup(func() {
 		w := v.WithoutDeadline()
 		if !t.Failed() {

@@ -295,7 +295,7 @@ func TestSweepNamedSweepsBeforeTheCleanupHook(t *testing.T) {
 		"resources.features.foo":             {},
 		"resources.materialization_sets.bar": {},
 	}}
-	sweepNamed(v, plan, "inv1x")
+	sweepNamed(v, plan, "inv1x", time.Now())
 	require.True(t, hookRan)
 	assert.Equal(t, []string{"set1", "main.feat_inv1x.f", "cleanup hook"}, deleted)
 }
@@ -315,17 +315,18 @@ func (a *runsAPI) Do(_ context.Context, method, path string, query url.Values, _
 	return json.Unmarshal([]byte(page), out)
 }
 
-func TestListJobRunsListsSinceTheBatchStarted(t *testing.T) {
+func TestListJobRunsListsSinceTheSweptBatchOrSubtestStarted(t *testing.T) {
 	api := &runsAPI{}
-	found, err := listJobRuns(t.Context(), api, "inv1798747200x")
+	started := time.Unix(1798747200, 0)
+	found, err := listJobRuns(t.Context(), api, "inv1798747200x", started)
 	require.NoError(t, err)
 	assert.Equal(t, []SweptObject{{ID: "1", Name: "test-job-inv1798747200xa"}, {ID: "3", Name: "test-job-inv1798747200xb"}}, found)
 	require.Len(t, api.queries, 2)
-	assert.Equal(t, "1798747200000", api.queries[0].Get("start_time_from"))
+	assert.Equal(t, strconv.FormatInt(started.Add(-sweepClockMargin).UnixMilli(), 10), api.queries[0].Get("start_time_from"))
 
-	// Without a batch's marker, as in the janitor's sweep, it lists the runs Jobs keeps.
+	// A sweep of old batches, the janitor's, lists the runs Jobs keeps.
 	api = &runsAPI{}
-	_, err = listJobRuns(t.Context(), api, "inv")
+	_, err = listJobRuns(t.Context(), api, "inv", time.Time{})
 	require.NoError(t, err)
 	from, err := strconv.ParseInt(api.queries[0].Get("start_time_from"), 10, 64)
 	require.NoError(t, err)

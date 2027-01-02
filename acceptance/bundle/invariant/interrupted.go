@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle/direct"
 	bundleenv "github.com/databricks/cli/bundle/env"
@@ -204,12 +205,13 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 	useNewBundle(v)
 	got := newEnd(v)
 	if v.Cloud() {
+		started := time.Now()
 		t.Cleanup(func() {
 			// A failure skips the destroy below, which also removes the bundle's files and state.
 			if t.Failed() {
 				_, _, _ = v.WithoutDeadline().RunCLI("bundle", "destroy", "--auto-approve")
 			}
-			sweepSubtest(v, referencePlan)
+			sweepSubtest(v, referencePlan, started)
 		})
 	}
 	// On cloud the new bundle has a new unique name, which the step's key names as [NAME].

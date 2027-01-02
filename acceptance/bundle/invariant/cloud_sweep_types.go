@@ -8,7 +8,6 @@ import (
 	"maps"
 	"net/url"
 	"path"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -53,27 +52,22 @@ func listPaged(listPath, field, nameField, idField string, query url.Values) fun
 	}
 }
 
-// listJobs lists every job: the jobs list filters by an exact name only.
-// batchMarkerRe matches a batch's marker, which holds the batch's start in Unix seconds (see
-// INVARIANT_CLOUD_BATCH_ID in acceptance/invariant_cloud_test.go).
-var batchMarkerRe = regexp.MustCompile(`inv([0-9]{10})x`)
-
 // jobRunsKeptFor is how long Jobs keeps a run.
 const jobRunsKeptFor = 60 * 24 * time.Hour
 
-// listJobRuns lists the runs whose run_name, the job's name, contains substr. The runs list has no
-// name filter, and the shared test workspace starts about 900 runs a day (AWS, 2027-01), so it
-// lists the runs started since the batch in substr's marker. A sweep of all batches, the
-// janitor's, lists those Jobs still keeps. Without a job_id the list also has the runs of deleted
-// jobs (AWS, 2027-01-02).
-func listJobRuns(ctx context.Context, api SweepAPI, substr string) ([]SweptObject, error) {
+// sweepClockMargin widens a listing window that starts at a local time, for a workspace clock
+// that is behind.
+const sweepClockMargin = 10 * time.Minute
+
+// listJobRuns lists the runs started since since whose run_name, the job's name, contains substr.
+// The runs list has no name filter, and the shared test workspace starts about 900 runs a day
+// (AWS, 2027-01), so a sweep lists only the runs started since its batch or subtest did. A zero
+// since lists all the runs Jobs keeps. Without a job_id the list also has the runs of deleted jobs
+// (AWS, 2027-01-02).
+func listJobRuns(ctx context.Context, api SweepAPI, substr string, since time.Time) ([]SweptObject, error) {
 	from := time.Now().Add(-jobRunsKeptFor)
-	if m := batchMarkerRe.FindStringSubmatch(substr); m != nil {
-		started, err := strconv.ParseInt(m[1], 10, 64)
-		if err != nil {
-			return nil, err
-		}
-		from = time.Unix(started, 0)
+	if !since.IsZero() {
+		from = since.Add(-sweepClockMargin)
 	}
 	var found []SweptObject
 	q := url.Values{"limit": {"25"}, "start_time_from": {strconv.FormatInt(from.UnixMilli(), 10)}}
@@ -114,6 +108,7 @@ func removeJobRun(ctx context.Context, api SweepAPI, o SweptObject) error {
 	return nil
 }
 
+// listJobs lists every job: the jobs list filters by an exact name only.
 func listJobs(ctx context.Context, api SweepAPI, substr string) ([]SweptObject, error) {
 	var found []SweptObject
 	q := url.Values{"limit": {"100"}}
