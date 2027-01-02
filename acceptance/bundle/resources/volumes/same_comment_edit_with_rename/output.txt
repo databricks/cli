@@ -1,0 +1,46 @@
+
+>>> [CLI] bundle deploy
+Bundle "volume-same-comment-edit-with-rename" path: /Workspace/Users/[USERNAME]/.bundle/volume-same-comment-edit-with-rename/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/volume-same-comment-edit-with-rename/default/files...
+Created schemas.schema1
+Created volumes.volume1
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The comment is edited in the workspace and in the config, and the schema is renamed
+
+>>> update_file.py databricks.yml "comment: before" "comment: after"
+
+>>> update_file.py databricks.yml "name: myschema" "name: myschema2"
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/volume-same-comment-edit-with-rename/default/files...
+Updated schemas.schema1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+=== The re-key records the comment the workspace already has, so the next plan is clean
+
+>>> read_state.py volumes volume1 id comment
+volumes volume1 id='main.myschema2.myvolume' comment='after'
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.schema1
+  delete resources.volumes.volume1
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.schema1
+
+This action will result in the deletion of the following volumes.
+For managed volumes, the files stored in the volume are also deleted from your
+cloud tenant within 30 days. For external volumes, the metadata about the volume
+is removed from the catalog, but the underlying files are not deleted:
+  delete resources.volumes.volume1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/volume-same-comment-edit-with-rename/default
+
+Destroy: 2 deleted

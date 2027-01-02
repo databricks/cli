@@ -1,0 +1,48 @@
+bundle:
+  name: vs-index-catalog-rename-$UNIQUE_NAME
+
+resources:
+  catalogs:
+    my_catalog:
+      name: mycatalog_$UNIQUE_NAME
+  schemas:
+    my_schema:
+      catalog_name: ${resources.catalogs.my_catalog.name}
+      name: myschema
+  vector_search_endpoints:
+    my_endpoint:
+      name: vs-endpoint-$UNIQUE_NAME
+      endpoint_type: STANDARD
+  vector_search_indexes:
+    my_index:
+      name: ${resources.catalogs.my_catalog.name}.${resources.schemas.my_schema.name}.vs_index
+      endpoint_name: ${resources.vector_search_endpoints.my_endpoint.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 768
+    # References the catalog's ID, which the plan knows only after the rename, and the schema's name.
+    by_catalog_id:
+      name: ${resources.catalogs.my_catalog.id}.${resources.schemas.my_schema.name}.vs_index_id
+      endpoint_name: ${resources.vector_search_endpoints.my_endpoint.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 1024
+    # In a schema the bundle does not manage: only the catalog's rename moves it.
+    in_default:
+      name: ${resources.catalogs.my_catalog.name}.default.vs_index
+      endpoint_name: ${resources.vector_search_endpoints.my_endpoint.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 1024

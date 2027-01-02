@@ -9,6 +9,12 @@ resources:
     schema1:
       catalog_name: ${resources.catalogs.catalog1.name}
       name: myschema1
+    schema2:
+      catalog_name: ${resources.catalogs.catalog1.name}
+      name: myschema2
+    schema3:
+      catalog_name: ${resources.catalogs.catalog1.name}
+      name: myschema3
   vector_search_endpoints:
     endpoint1:
       name: myendpoint
@@ -16,6 +22,17 @@ resources:
   vector_search_indexes:
     index1:
       name: ${resources.catalogs.catalog1.name}.${resources.schemas.schema1.name}.myindex
+      endpoint_name: ${resources.vector_search_endpoints.endpoint1.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 768
+    # Named literally under schema3, so its rename would leave it behind.
+    index3:
+      name: mycatalog.myschema3.myindex3
       endpoint_name: ${resources.vector_search_endpoints.endpoint1.name}
       primary_key: id
       index_type: DIRECT_ACCESS

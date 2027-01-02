@@ -24,7 +24,7 @@ func TestCheckRenamesMoveOnlySelected(t *testing.T) {
 		"resources.volumes.mixed_case":   "c.S2.Mixed",
 		"resources.volumes.in_s2.grants": "volume/c.s2.v",
 		"resources.registered_models.m":  "c.s1.m",
-		// Moves with s1 too, but a full deploy does not re-key it either.
+		// Moves with s1 too: its name is its full name (full_name_id_fields).
 		"resources.vector_search_indexes.idx": "c.s1.idx",
 		// Named like s1, but in another catalog.
 		"resources.volumes.elsewhere": "other.s1.v",
@@ -48,11 +48,11 @@ func TestCheckRenamesMoveOnlySelected(t *testing.T) {
 			name:     "schema rename leaves out what is in it",
 			selected: []string{"resources.schemas.s1"},
 			renamed:  []string{"resources.schemas.s1"},
-			wantErr:  "renaming schemas.s1 moves registered_models.m, volumes.in_s1 with it, but --select leaves them out; add them to --select, or deploy without --select",
+			wantErr:  "renaming schemas.s1 moves registered_models.m, vector_search_indexes.idx, volumes.in_s1 with it, but --select leaves them out; add them to --select, or deploy without --select",
 		},
 		{
 			name:     "all moved resources selected",
-			selected: []string{"resources.schemas.s1", "resources.volumes.in_s1", "resources.registered_models.m"},
+			selected: []string{"resources.schemas.s1", "resources.volumes.in_s1", "resources.registered_models.m", "resources.vector_search_indexes.idx"},
 			renamed:  []string{"resources.schemas.s1"},
 		},
 		{
@@ -66,7 +66,7 @@ func TestCheckRenamesMoveOnlySelected(t *testing.T) {
 			name:     "catalog rename",
 			selected: []string{"resources.catalogs.c", "resources.schemas.s1"},
 			renamed:  []string{"resources.catalogs.c", "resources.schemas.s1"},
-			wantErr:  "renaming catalogs.c moves registered_models.m, schemas.s2, volumes.in_s1, volumes.in_s2, the grants of volumes.in_s2, volumes.mixed_case with it, but --select leaves them out; add them to --select, or deploy without --select (selecting a resource brings its grants)",
+			wantErr:  "renaming catalogs.c moves registered_models.m, schemas.s2, vector_search_indexes.idx, volumes.in_s1, volumes.in_s2, the grants of volumes.in_s2, volumes.mixed_case with it, but --select leaves them out; add them to --select, or deploy without --select (selecting a resource brings its grants)",
 		},
 		{
 			name:     "several resources",
@@ -98,7 +98,7 @@ func TestCheckRenamesMoveOnlySelected(t *testing.T) {
 		{
 			// Its key ends in .grants, but it is a volume.
 			name:       "volume named grants",
-			selected:   []string{"resources.schemas.s1", "resources.volumes.in_s1", "resources.registered_models.m"},
+			selected:   []string{"resources.schemas.s1", "resources.volumes.in_s1", "resources.registered_models.m", "resources.vector_search_indexes.idx"},
 			renamed:    []string{"resources.schemas.s1"},
 			extraState: map[string]string{"resources.volumes.grants": "c.s1.grants"},
 			wantErr:    "renaming schemas.s1 moves volumes.grants with it, but --select leaves it out; add it to --select, or deploy without --select",
@@ -117,7 +117,7 @@ func TestCheckRenamesMoveOnlySelected(t *testing.T) {
 		{
 			// Selecting the volume plans the schema as its dependency, without the schema's grants.
 			name:     "renamed parent pulled in as a dependency",
-			selected: []string{"resources.volumes.in_s1", "resources.registered_models.m"},
+			selected: []string{"resources.volumes.in_s1", "resources.registered_models.m", "resources.vector_search_indexes.idx"},
 			deps:     []string{"resources.schemas.s1"},
 			renamed:  []string{"resources.schemas.s1"},
 			wantErr:  "renaming schemas.s1 moves the grants of schemas.s1 with it, but --select leaves them out; add them to --select, or deploy without --select (selecting a resource brings its grants)",

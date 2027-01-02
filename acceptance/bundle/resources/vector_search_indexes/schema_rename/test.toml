@@ -1,0 +1,11 @@
+# Cloud matters here: the test server only mimics UC moving the index with its schema.
+Cloud = true
+CloudSlow = false
+RecordRequests = false
+
+# The index does not have to be queryable, so the wait is capped; see ../basic/test.toml.
+Env.DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT = "30"
+
+[[Repls]]
+Old = 'Warn: [^\n]*Stopped waiting[^\n]*\n'
+New = ''

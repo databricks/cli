@@ -1,0 +1,26 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+# b waits for a, so it takes over the name s2 once a's rename gives it up.
+title "A new index under a schema's old name that another rename takes over is created after that rename"
+trace update_file.py databricks.yml "name: s2" "name: s5"
+trace update_file.py databricks.yml "name: s1" "name: s2"
+trace update_file.py databricks.yml "#B_COMMENT#" ""
+trace update_file.py databricks.yml "#ADD_FRESH#" ""
+trace $CLI bundle plan -o json | plan_filter.py resources.vector_search_indexes.fresh
+# Delays a's rename, so an unordered create runs before it, in a's schema.
+fault.py "PATCH /api/2.1/unity-catalog/schemas/main.s2" 503 0 1 TEMPORARILY_UNAVAILABLE
+trace $CLI bundle deploy
+trace read_state.py vector_search_indexes fresh id
+trace $CLI vector-search-indexes get-index main.s2.fresh | index_fields
+trace musterr $CLI vector-search-indexes get-index main.s5.fresh
+
+title "A new index under a schema's new name is refused when that schema's rename waits for it"
+trace update_file.py databricks.yml "name: s5" "name: s9"
+trace update_file.py databricks.yml "#A_COMMENT#" ""
+trace update_file.py databricks.yml "#ADD_LATE#" ""
+trace musterr $CLI bundle plan

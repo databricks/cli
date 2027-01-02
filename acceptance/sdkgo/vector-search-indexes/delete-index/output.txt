@@ -12,4 +12,4 @@
 === The index is gone
 
 >>> musterr [CLI] vector-search-indexes get-index main.default.docs
-Error: Resource testserver.fakeVectorSearchIndex not found: main.default.docs
+Error: Unity Catalog entity main.default.docs does not exist.

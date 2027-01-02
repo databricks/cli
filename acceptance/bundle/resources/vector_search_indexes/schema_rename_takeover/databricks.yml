@@ -1,0 +1,50 @@
+bundle:
+  name: vs-index-schema-rename-takeover
+
+resources:
+  schemas:
+    a:
+      catalog_name: main
+      #A_COMMENT#comment: ${resources.vector_search_indexes.late.name}
+      name: s2
+    b:
+      catalog_name: main
+      #B_COMMENT#comment: ${resources.schemas.a.name}
+      name: s1
+  vector_search_endpoints:
+    ep:
+      name: vs-endpoint
+      endpoint_type: STANDARD
+  vector_search_indexes:
+    # A literal name that differs in case from the schema that takes it over, so it records no
+    # dependency on that schema.
+    #ADD_FRESH#fresh:
+    #ADD_FRESH#  name: main.S2.fresh
+    #ADD_FRESH#  endpoint_name: ${resources.vector_search_endpoints.ep.name}
+    #ADD_FRESH#  primary_key: id
+    #ADD_FRESH#  index_type: DIRECT_ACCESS
+    #ADD_FRESH#  direct_access_index_spec:
+    #ADD_FRESH#    schema_json: '{"id":"integer","vector":"array<float>"}'
+    #ADD_FRESH#    embedding_vector_columns:
+    #ADD_FRESH#      - name: vector
+    #ADD_FRESH#        embedding_dimension: 768
+    #ADD_LATE#late:
+    #ADD_LATE#  name: main.S9.late
+    #ADD_LATE#  endpoint_name: ${resources.vector_search_endpoints.ep.name}
+    #ADD_LATE#  primary_key: id
+    #ADD_LATE#  index_type: DIRECT_ACCESS
+    #ADD_LATE#  direct_access_index_spec:
+    #ADD_LATE#    schema_json: '{"id":"integer","vector":"array<float>"}'
+    #ADD_LATE#    embedding_vector_columns:
+    #ADD_LATE#      - name: vector
+    #ADD_LATE#        embedding_dimension: 768
+    idx:
+      name: main.${resources.schemas.b.name}.idx
+      endpoint_name: ${resources.vector_search_endpoints.ep.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 768

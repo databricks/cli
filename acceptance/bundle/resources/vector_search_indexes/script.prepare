@@ -1,3 +1,7 @@
 index_fields() {
     jq '{name, endpoint_name, index_type} | with_entries(select(.value != null))'
 }
+
+index_dimension() {
+    jq '{name, dimension: .direct_access_index_spec.embedding_vector_columns[0].embedding_dimension}'
+}

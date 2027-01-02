@@ -1,0 +1,24 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  schemas:
+    foo_schema:
+      catalog_name: main
+      name: test_schema_$UNIQUE_NAME
+  vector_search_endpoints:
+    bar:
+      name: test-endpoint-$UNIQUE_NAME
+      endpoint_type: STANDARD
+  vector_search_indexes:
+    # Its name references the schema, so a rename of the schema re-keys it instead of recreating it.
+    foo:
+      name: main.${resources.schemas.foo_schema.name}.test_index
+      endpoint_name: ${resources.vector_search_endpoints.bar.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 768

@@ -1,0 +1,187 @@
+
+>>> [CLI] bundle deploy
+Bundle "vs-index-schema-rename-names" path: /Workspace/Users/[USERNAME]/.bundle/vs-index-schema-rename-names/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-index-schema-rename-names/default/files...
+Created schemas.s
+Created vector_search_endpoints.ep
+Created vector_search_indexes.always_literal
+Created vector_search_indexes.by_full_name
+Created vector_search_indexes.by_id
+Created vector_search_indexes.own_rename
+Created vector_search_indexes.to_literal
+Files: 1 uploaded, 0 deleted
+Resources: 7 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A schema rename re-keys indexes whose names reference it
+
+>>> update_file.py databricks.yml "name: s1" "name: S2Mixed"
+
+>>> update_file.py databricks.yml 'main.${resources.schemas.s.name}.idx_lit' 'main.s2mixed.idx_lit'
+
+>>> update_file.py databricks.yml 'main.${resources.schemas.s.name}.idx_own' 'main.${resources.schemas.s.name}.idx_own2'
+
+>>> [CLI] bundle plan
+update schemas.s
+  ~ name: "s1" → "S2Mixed" (changes ID)
+
+recreate vector_search_indexes.own_rename
+  ~ name: "main.s1.idx_own" → "main.S2Mixed.idx_own2" (forces recreate)
+
+recreate vector_search_indexes.to_literal
+  ~ name: "main.s1.idx_lit" → "main.s2mixed.idx_lit" (forces recreate)
+
+Plan: 2 to add, 1 to change, 2 to delete, 4 unchanged
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-index-schema-rename-names/default/files...
+
+This action will result in the deletion or recreation of the following Vector Search indexes.
+Recreating a Delta Sync index re-runs the full embedding pipeline; recreating a Direct Access
+index drops all upserted vectors. Both can be expensive to rebuild:
+  recreate resources.vector_search_indexes.own_rename
+  recreate resources.vector_search_indexes.to_literal
+Recreated vector_search_indexes.own_rename
+Recreated vector_search_indexes.to_literal
+Updated schemas.s
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 1 changed, 2 deleted, 4 unchanged
+
+>>> read_state.py vector_search_indexes by_id id
+vector_search_indexes by_id id='main.s2mixed.idx_id'
+
+>>> read_state.py vector_search_indexes by_full_name id
+vector_search_indexes by_full_name id='main.s2mixed.idx_fn'
+
+>>> read_state.py vector_search_indexes to_literal id
+vector_search_indexes to_literal id='main.s2mixed.idx_lit'
+
+>>> read_state.py vector_search_indexes own_rename id
+vector_search_indexes own_rename id='main.S2Mixed.idx_own2'
+
+>>> read_state.py vector_search_indexes always_literal id
+vector_search_indexes always_literal id='main.s2mixed.idx_always'
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 7 unchanged
+
+=== A name that stays under the old schema name is refused: the rename would move the index away
+
+>>> update_file.py databricks.yml "name: S2Mixed" "name: s3"
+
+>>> musterr [CLI] bundle plan
+Error: resources.vector_search_indexes.always_literal: renaming schemas.s moves it from main.s2mixed.idx_always to main.s3.idx_always, which the plan does not follow; reference schemas.s in its name, or deploy the rename and this change separately
+resources.vector_search_indexes.to_literal: renaming schemas.s moves it from main.s2mixed.idx_lit to main.s3.idx_lit, which the plan does not follow; reference schemas.s in its name, or deploy the rename and this change separately
+
+
+=== So is one recreated for another change, which would delete it where it no longer is
+
+>>> update_file.py databricks.yml "embedding_dimension: 768" "embedding_dimension: 512"
+
+>>> musterr [CLI] bundle plan
+Error: resources.vector_search_indexes.always_literal: renaming schemas.s moves it from main.s2mixed.idx_always to main.s3.idx_always, which the plan does not follow; reference schemas.s in its name, or deploy the rename and this change separately
+resources.vector_search_indexes.to_literal: renaming schemas.s moves it from main.s2mixed.idx_lit to main.s3.idx_lit, which the plan does not follow; reference schemas.s in its name, or deploy the rename and this change separately
+
+
+=== Also when the name references the schema, but not its name, and differs from the saved one in case only
+
+>>> update_file.py databricks.yml "main.s2mixed.idx_lit" '${resources.schemas.s.catalog_name}.S2Mixed.Idx_Lit'
+
+>>> musterr [CLI] bundle plan
+Error: resources.vector_search_indexes.always_literal: renaming schemas.s moves it from main.s2mixed.idx_always to main.s3.idx_always, which the plan does not follow; reference schemas.s in its name, or deploy the rename and this change separately
+resources.vector_search_indexes.to_literal: renaming schemas.s moves it from main.s2mixed.idx_lit to main.s3.idx_lit, which the plan does not follow; reference schemas.s in its name, or deploy the rename and this change separately
+
+
+>>> update_file.py databricks.yml '${resources.schemas.s.catalog_name}.S2Mixed.Idx_Lit' "main.s2mixed.idx_lit"
+
+=== Moving the indexes to another endpoint and removing the old one plans reliably
+
+>>> update_file.py databricks.yml "name: s3" "name: S2Mixed"
+
+>>> update_file.py databricks.yml "embedding_dimension: 512" "embedding_dimension: 768"
+
+>>> update_file.py databricks.yml "name: vs-endpoint" "name: vs-endpoint2"
+
+>>> update_file.py databricks.yml "    ep:" "    ep2:"
+
+>>> update_file.py databricks.yml "vector_search_endpoints.ep.name" "vector_search_endpoints.ep2.name"
+
+>>> [CLI] bundle plan
+delete vector_search_endpoints.ep
+create vector_search_endpoints.ep2
+
+recreate vector_search_indexes.always_literal
+  ~ endpoint_name: "vs-endpoint" → "vs-endpoint2" (forces recreate)
+
+recreate vector_search_indexes.by_full_name
+  ~ endpoint_name: "vs-endpoint" → "vs-endpoint2" (forces recreate)
+
+recreate vector_search_indexes.by_id
+  ~ endpoint_name: "vs-endpoint" → "vs-endpoint2" (forces recreate)
+
+recreate vector_search_indexes.own_rename
+  ~ endpoint_name: "vs-endpoint" → "vs-endpoint2" (forces recreate)
+
+recreate vector_search_indexes.to_literal
+  ~ endpoint_name: "vs-endpoint" → "vs-endpoint2" (forces recreate)
+
+Plan: 6 to add, 0 to change, 6 to delete, 1 unchanged
+
+=== A recreate whose saved state lacks the parent its name now references deletes where the rename moves it
+
+>>> update_file.py databricks.yml "vector_search_endpoints.ep2.name" "vector_search_endpoints.ep.name"
+
+>>> update_file.py databricks.yml "    ep2:" "    ep:"
+
+>>> update_file.py databricks.yml "name: vs-endpoint2" "name: vs-endpoint"
+
+>>> update_file.py databricks.yml "name: S2Mixed" "name: s4"
+
+>>> update_file.py databricks.yml "main.s2mixed.idx_always" 'main.${resources.schemas.s.name}.idx_always'
+
+>>> update_file.py databricks.yml "main.s2mixed.idx_lit" 'main.${resources.schemas.s.name}.idx_lit'
+
+>>> update_file.py databricks.yml "embedding_dimension: 256" "embedding_dimension: 128"
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-index-schema-rename-names/default/files...
+
+This action will result in the deletion or recreation of the following Vector Search indexes.
+Recreating a Delta Sync index re-runs the full embedding pipeline; recreating a Direct Access
+index drops all upserted vectors. Both can be expensive to rebuild:
+  recreate resources.vector_search_indexes.always_literal
+Recreated vector_search_indexes.always_literal
+Updated schemas.s
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 1 deleted, 5 unchanged
+
+>>> read_state.py vector_search_indexes always_literal id
+vector_search_indexes always_literal id='main.s4.idx_always'
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 7 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.s
+  delete resources.vector_search_endpoints.ep
+  delete resources.vector_search_indexes.always_literal
+  delete resources.vector_search_indexes.by_full_name
+  delete resources.vector_search_indexes.by_id
+  delete resources.vector_search_indexes.own_rename
+  delete resources.vector_search_indexes.to_literal
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.s
+
+This action will result in the deletion of the following Vector Search indexes.
+For Delta Sync indexes, the source Delta Table is preserved but the embedding pipeline is removed.
+For Direct Access indexes, all upserted vectors are permanently lost:
+  delete resources.vector_search_indexes.always_literal
+  delete resources.vector_search_indexes.by_full_name
+  delete resources.vector_search_indexes.by_id
+  delete resources.vector_search_indexes.own_rename
+  delete resources.vector_search_indexes.to_literal
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/vs-index-schema-rename-names/default
+
+Destroy: 7 deleted

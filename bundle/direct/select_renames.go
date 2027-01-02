@@ -130,15 +130,14 @@ func (b *DeploymentBundle) movingParent(state map[string]dstate.ResourceEntry, r
 		return "", err
 	}
 	// Only these are addressed by a full name that starts with their parent's. Others in a
-	// schema, such as synced tables and vector search indexes, are not re-keyed by a full
-	// deploy either.
-	if len(adapter.ResourceConfig().ParentIDFields) == 0 {
+	// schema, such as synced tables, are not re-keyed by a full deploy either.
+	if cfg := adapter.ResourceConfig(); len(cfg.ParentIDFields) == 0 && len(cfg.FullNameIDFields) == 0 {
 		return "", nil
 	}
 	for _, parent := range renamed {
 		// UC names are case-insensitive, and a resource re-keyed after a rename keeps the case
 		// of the config while its parent's ID is the backend's lowercased name.
-		if strings.HasPrefix(strings.ToLower(entry.ID), strings.ToLower(state[parent].ID)+".") {
+		if _, under := (idRename{old: state[parent].ID}).move(entry.ID); under {
 			return parent, nil
 		}
 	}

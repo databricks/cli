@@ -1,0 +1,36 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+title "Renaming the catalog re-keys the indexes it moves"
+trace update_file.py databricks.yml "name: mycatalog" "name: mycatalog2"
+trace $CLI bundle deploy
+trace read_state.py vector_search_indexes my_index id
+trace read_state.py vector_search_indexes in_default id
+trace read_state.py vector_search_indexes by_catalog_id id
+
+title "Renaming the catalog and the schema with a recreate deletes the index where both renames move it"
+trace update_file.py databricks.yml "name: mycatalog2" "name: mycatalog3"
+trace update_file.py databricks.yml "name: myschema" "name: myschema3"
+trace update_file.py databricks.yml "embedding_dimension: 768" "embedding_dimension: 512"
+trace $CLI bundle deploy --auto-approve
+trace read_state.py vector_search_indexes my_index id
+trace read_state.py vector_search_indexes in_default id
+trace read_state.py vector_search_indexes by_catalog_id id
+trace $CLI vector-search-indexes get-index "mycatalog3_${UNIQUE_NAME}.myschema3.vs_index" | index_dimension
+trace $CLI bundle plan
+
+title "A name that references the catalog but keeps the old schema name is refused: the schema's rename moves it"
+trace update_file.py databricks.yml '${resources.catalogs.my_catalog.id}.${resources.schemas.my_schema.name}.vs_index_id' '${resources.catalogs.my_catalog.name}.myschema3.vs_index_id'
+trace update_file.py databricks.yml "name: mycatalog3" "name: mycatalog4"
+trace update_file.py databricks.yml "name: myschema3" "name: myschema4"
+trace musterr $CLI bundle plan
+
+title "So is a recreate there: it would delete the index where the renames move it, then fail to create it"
+trace update_file.py databricks.yml "embedding_dimension: 1024" "embedding_dimension: 2048"
+trace musterr $CLI bundle plan

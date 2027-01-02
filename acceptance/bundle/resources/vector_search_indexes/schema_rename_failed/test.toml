@@ -1,0 +1,3 @@
+# The test server fails the index sync by its name; see ../create-failed.
+Cloud = false
+RecordRequests = false

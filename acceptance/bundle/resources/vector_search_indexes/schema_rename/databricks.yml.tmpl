@@ -1,0 +1,26 @@
+bundle:
+  name: vs-index-schema-rename-$UNIQUE_NAME
+
+sync:
+  paths: []
+
+resources:
+  schemas:
+    my_schema:
+      catalog_name: main
+      name: vs_schema_$UNIQUE_NAME
+  vector_search_endpoints:
+    my_endpoint:
+      name: vs-endpoint-$UNIQUE_NAME
+      endpoint_type: STANDARD
+  vector_search_indexes:
+    my_index:
+      name: main.${resources.schemas.my_schema.name}.vs_index
+      endpoint_name: ${resources.vector_search_endpoints.my_endpoint.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 768

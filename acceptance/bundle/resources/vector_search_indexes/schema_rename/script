@@ -1,0 +1,20 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+title "Renaming the schema re-keys the index it moves"
+trace update_file.py databricks.yml "name: vs_schema_" "name: vs_schema_renamed_"
+# On cloud the index is still provisioning under the capped wait, which the plan reports as settling.
+trace $CLI bundle plan -o json | plan_filter.py --no-skipped resources.vector_search_indexes.my_index | jq 'del(.settling)'
+trace $CLI bundle deploy
+trace read_state.py vector_search_indexes my_index id
+# Recorded by the create only, so the re-key keeps it from the saved state.
+trace read_state.py vector_search_indexes my_index endpoint_uuid
+trace $CLI vector-search-indexes get-index "main.vs_schema_renamed_${UNIQUE_NAME}.vs_index" | index_fields
+trace musterr $CLI vector-search-indexes get-index "main.vs_schema_${UNIQUE_NAME}.vs_index"
+trace $CLI bundle plan

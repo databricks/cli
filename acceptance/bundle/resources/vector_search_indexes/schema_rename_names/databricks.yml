@@ -1,0 +1,65 @@
+bundle:
+  name: vs-index-schema-rename-names
+
+resources:
+  schemas:
+    s:
+      catalog_name: main
+      name: s1
+  vector_search_endpoints:
+    ep:
+      name: vs-endpoint
+      endpoint_type: STANDARD
+  vector_search_indexes:
+    by_id:
+      name: ${resources.schemas.s.id}.idx_id
+      endpoint_name: ${resources.vector_search_endpoints.ep.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 768
+    by_full_name:
+      name: ${resources.schemas.s.full_name}.idx_fn
+      endpoint_name: ${resources.vector_search_endpoints.ep.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 768
+    to_literal:
+      name: main.${resources.schemas.s.name}.idx_lit
+      endpoint_name: ${resources.vector_search_endpoints.ep.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 768
+    own_rename:
+      name: main.${resources.schemas.s.name}.idx_own
+      endpoint_name: ${resources.vector_search_endpoints.ep.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 768
+    # Literal from the start, under the name the first rename gives the schema: its state records no
+    # dependency on the schema.
+    always_literal:
+      name: main.s2mixed.idx_always
+      endpoint_name: ${resources.vector_search_endpoints.ep.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 256

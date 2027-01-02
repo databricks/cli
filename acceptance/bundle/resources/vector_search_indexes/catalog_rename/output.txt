@@ -1,0 +1,113 @@
+
+>>> [CLI] bundle deploy
+Bundle "vs-index-catalog-rename-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/vs-index-catalog-rename-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-index-catalog-rename-[UNIQUE_NAME]/default/files...
+Created catalogs.my_catalog
+Created schemas.my_schema
+Created vector_search_endpoints.my_endpoint
+Created vector_search_indexes.by_catalog_id
+Created vector_search_indexes.in_default
+Created vector_search_indexes.my_index
+Files: 2 uploaded, 0 deleted
+Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Renaming the catalog re-keys the indexes it moves
+
+>>> update_file.py databricks.yml "name: mycatalog" "name: mycatalog2"
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-index-catalog-rename-[UNIQUE_NAME]/default/files...
+Updated catalogs.my_catalog
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 5 unchanged
+
+>>> read_state.py vector_search_indexes my_index id
+vector_search_indexes my_index id='mycatalog2_[UNIQUE_NAME].myschema.vs_index'
+
+>>> read_state.py vector_search_indexes in_default id
+vector_search_indexes in_default id='mycatalog2_[UNIQUE_NAME].default.vs_index'
+
+>>> read_state.py vector_search_indexes by_catalog_id id
+vector_search_indexes by_catalog_id id='mycatalog2_[UNIQUE_NAME].myschema.vs_index_id'
+
+=== Renaming the catalog and the schema with a recreate deletes the index where both renames move it
+
+>>> update_file.py databricks.yml "name: mycatalog2" "name: mycatalog3"
+
+>>> update_file.py databricks.yml "name: myschema" "name: myschema3"
+
+>>> update_file.py databricks.yml "embedding_dimension: 768" "embedding_dimension: 512"
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-index-catalog-rename-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following Vector Search indexes.
+Recreating a Delta Sync index re-runs the full embedding pipeline; recreating a Direct Access
+index drops all upserted vectors. Both can be expensive to rebuild:
+  recreate resources.vector_search_indexes.my_index
+Recreated vector_search_indexes.my_index
+Updated catalogs.my_catalog
+Updated schemas.my_schema
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 2 changed, 1 deleted, 3 unchanged
+
+>>> read_state.py vector_search_indexes my_index id
+vector_search_indexes my_index id='mycatalog3_[UNIQUE_NAME].myschema3.vs_index'
+
+>>> read_state.py vector_search_indexes in_default id
+vector_search_indexes in_default id='mycatalog3_[UNIQUE_NAME].default.vs_index'
+
+>>> read_state.py vector_search_indexes by_catalog_id id
+vector_search_indexes by_catalog_id id='mycatalog3_[UNIQUE_NAME].myschema3.vs_index_id'
+
+>>> [CLI] vector-search-indexes get-index "mycatalog3_[UNIQUE_NAME].myschema3.vs_index" | index_dimension
+{
+  "name": "mycatalog3_[UNIQUE_NAME].myschema3.vs_index",
+  "dimension": 512
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged
+
+=== A name that references the catalog but keeps the old schema name is refused: the schema's rename moves it
+
+>>> update_file.py databricks.yml '${resources.catalogs.my_catalog.id}.${resources.schemas.my_schema.name}.vs_index_id' '${resources.catalogs.my_catalog.name}.myschema3.vs_index_id'
+
+>>> update_file.py databricks.yml "name: mycatalog3" "name: mycatalog4"
+
+>>> update_file.py databricks.yml "name: myschema3" "name: myschema4"
+
+>>> musterr [CLI] bundle plan
+Error: resources.vector_search_indexes.by_catalog_id: renaming schemas.my_schema moves it from mycatalog3_[UNIQUE_NAME].myschema3.vs_index_id to mycatalog4_[UNIQUE_NAME].myschema4.vs_index_id, which the plan does not follow; reference schemas.my_schema in its name, or deploy the rename and this change separately
+
+
+=== So is a recreate there: it would delete the index where the renames move it, then fail to create it
+
+>>> update_file.py databricks.yml "embedding_dimension: 1024" "embedding_dimension: 2048"
+
+>>> musterr [CLI] bundle plan
+Error: resources.vector_search_indexes.by_catalog_id: its new name mycatalog4_[UNIQUE_NAME].myschema3.vs_index_id is under mycatalog4_[UNIQUE_NAME].myschema3, which renaming schemas.my_schema moves to mycatalog4_[UNIQUE_NAME].myschema4; reference schemas.my_schema in its name, or deploy the rename and this change separately
+
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.catalogs.my_catalog
+  delete resources.schemas.my_schema
+  delete resources.vector_search_endpoints.my_endpoint
+  delete resources.vector_search_indexes.by_catalog_id
+  delete resources.vector_search_indexes.in_default
+  delete resources.vector_search_indexes.my_index
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.my_schema
+
+This action will result in the deletion of the following Vector Search indexes.
+For Delta Sync indexes, the source Delta Table is preserved but the embedding pipeline is removed.
+For Direct Access indexes, all upserted vectors are permanently lost:
+  delete resources.vector_search_indexes.by_catalog_id
+  delete resources.vector_search_indexes.in_default
+  delete resources.vector_search_indexes.my_index
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/vs-index-catalog-rename-[UNIQUE_NAME]/default
+
+Destroy: 6 deleted

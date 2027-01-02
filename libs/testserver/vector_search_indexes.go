@@ -53,14 +53,16 @@ func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
 		}
 	}
 
+	// UC names are case-insensitive, and the backend stores and returns them lowercased.
+	createReq.Name = strings.ToLower(createReq.Name)
 	if !isValidIndexName(createReq.Name) {
 		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 			"Invalid index name. Must specify the full index name <catalog>.<schema>.<table>. Only alphanumerics and underscores are allowed.")
 	}
 
 	if _, exists := s.VectorSearchIndexes[createReq.Name]; exists {
-		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS",
-			fmt.Sprintf("Vector search index with name %s already exists", createReq.Name))
+		return apiError(http.StatusBadRequest, "RESOURCE_ALREADY_EXISTS",
+			fmt.Sprintf("UC entity %s already exists. Please use a unique name in UC for the index name.", createReq.Name))
 	}
 	if s.VectorSearchIndexesPendingDeletion[createReq.Name] > 0 {
 		s.VectorSearchIndexesPendingDeletion[createReq.Name]--
@@ -120,6 +122,23 @@ func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
 	}
 }
 
+// VectorSearchIndexGet returns the index; the read after the create's settles it ready (see MapGetSettled).
+func (s *FakeWorkspace) VectorSearchIndexGet(name string) Response {
+	defer s.LockUnlock()()
+
+	index, ok := s.VectorSearchIndexes[strings.ToLower(name)]
+	if !ok {
+		return vectorSearchIndexNotFound(name)
+	}
+	name = index.Name
+	if index.Status != nil && !index.Status.Ready && index.Status.DetailedState == "" {
+		settled := index
+		settled.Status = &vectorsearch.VectorIndexStatus{Ready: true}
+		s.VectorSearchIndexes[name] = settled
+	}
+	return Response{Body: index}
+}
+
 func (s *FakeWorkspace) vectorSearchIndexesList(req Request) Response {
 	defer s.LockUnlock()()
 
@@ -148,9 +167,10 @@ func (s *FakeWorkspace) vectorSearchIndexesList(req Request) Response {
 func (s *FakeWorkspace) VectorSearchIndexDelete(indexName string) Response {
 	defer s.LockUnlock()()
 
-	if _, ok := s.VectorSearchIndexes[indexName]; !ok {
-		return Response{StatusCode: http.StatusNotFound}
+	if _, ok := s.VectorSearchIndexes[strings.ToLower(indexName)]; !ok {
+		return vectorSearchIndexNotFound(indexName)
 	}
+	indexName = strings.ToLower(indexName)
 	delete(s.VectorSearchIndexes, indexName)
 	// The index is a table in UC, which drops its grants with it.
 	delete(s.Grants, grantsKey("table", indexName))
@@ -158,6 +178,32 @@ func (s *FakeWorkspace) VectorSearchIndexDelete(indexName string) Response {
 		s.VectorSearchIndexesPendingDeletion[indexName] = 1
 	}
 	return Response{}
+}
+
+// vectorSearchIndexNotFound is the 404 the backend returns for an index name that does not exist.
+func vectorSearchIndexNotFound(name string) Response {
+	return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+		fmt.Sprintf("Unity Catalog entity %s does not exist.", name))
+}
+
+// moveVectorSearchIndexes mirrors UC, where a renamed catalog or schema takes its indexes with it:
+// each index named under oldPrefix (a full name followed by a dot) is renamed under newPrefix.
+func (s *FakeWorkspace) moveVectorSearchIndexes(oldPrefix, newPrefix string) {
+	for name, index := range s.VectorSearchIndexes {
+		if len(name) <= len(oldPrefix) || !strings.EqualFold(name[:len(oldPrefix)], oldPrefix) {
+			continue
+		}
+		delete(s.VectorSearchIndexes, name)
+		index.Name = strings.ToLower(newPrefix + name[len(oldPrefix):])
+		s.VectorSearchIndexes[index.Name] = index
+	}
+	for name, count := range s.VectorSearchIndexesPendingDeletion {
+		if len(name) <= len(oldPrefix) || !strings.EqualFold(name[:len(oldPrefix)], oldPrefix) {
+			continue
+		}
+		delete(s.VectorSearchIndexesPendingDeletion, name)
+		s.VectorSearchIndexesPendingDeletion[strings.ToLower(newPrefix+name[len(oldPrefix):])] = count
+	}
 }
 
 // isValidIndexName checks that name is in catalog.schema.table form with

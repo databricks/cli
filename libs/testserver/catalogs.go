@@ -166,7 +166,7 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 }
 
 // moveCatalogChildren moves a renamed catalog's classification config, schemas,
-// tables, volumes, functions, connections, registered models and secrets with it.
+// tables, volumes, functions, connections, registered models, secrets and vector search indexes with it.
 func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName string) {
 	if config, ok := s.CatalogConfigs[oldCatalogName]; ok {
 		delete(s.CatalogConfigs, oldCatalogName)
@@ -175,6 +175,7 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 	}
 	s.moveConnections(oldCatalogName+".", newCatalogName+".")
 	s.moveGrantsUnder(oldCatalogName+".", newCatalogName+".")
+	s.moveVectorSearchIndexes(oldCatalogName+".", newCatalogName+".")
 	for key, schema := range s.Schemas {
 		if !strings.EqualFold(schema.CatalogName, oldCatalogName) {
 			continue

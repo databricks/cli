@@ -631,6 +631,9 @@ func (a *Adapter) validate() error {
 	if a.resourceConfig != nil && len(a.resourceConfig.ParentIDFields) > 0 && a.idFromState == nil {
 		return errors.New("parent_id_fields requires IDFromState")
 	}
+	if a.resourceConfig != nil && len(a.resourceConfig.FullNameIDFields) > 0 && a.idFromState == nil {
+		return errors.New("full_name_id_fields requires IDFromState")
+	}
 
 	if a.doUpdateWithID != nil {
 		validations = append(validations, "DoUpdateWithID newState", a.doUpdateWithID.InTypes[2], stateType)

@@ -18,10 +18,10 @@ func vectorIndexAction(
 		s := req.Workspace
 		defer s.LockUnlock()()
 
-		name := req.Vars["index_name"]
+		name := strings.ToLower(req.Vars["index_name"])
 		index, ok := s.VectorSearchIndexes[name]
 		if !ok {
-			return resourceNotFound[vectorsearch.VectorIndex](name)
+			return vectorSearchIndexNotFound(name)
 		}
 		endpoint, ok := s.VectorSearchEndpoints[index.EndpointName]
 		if !ok || endpoint.Id != index.EndpointUuid ||

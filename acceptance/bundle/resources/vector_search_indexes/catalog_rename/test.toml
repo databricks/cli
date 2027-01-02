@@ -1,0 +1,4 @@
+# The test server only mimics UC moving an index with its renamed catalog. Cloud and CloudSlow come
+# from ../test.toml: the recreates wait for the deletion, which completes only once the index is
+# provisioned.
+RecordRequests = false
