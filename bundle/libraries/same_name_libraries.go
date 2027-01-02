@@ -10,31 +10,8 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
-
-type libraryPattern struct {
-	pattern dyn.Pattern
-	isLocal func(string) bool
-}
-
-var patterns = []libraryPattern{
-	{taskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
-	{taskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
-	{forEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
-	{forEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
-	{clusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
-	{clusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
-	{envDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
-	{pipelineEnvDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
-	{pipelineTestingEnvDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
-	// The AI Runtime task's code_source_path is a local archive (typically an
-	// artifact-built .tar.gz) that must be uploaded and referenced by its remote
-	// path, exactly like a wheel or jar library.
-	{aiRuntimeCodeSourcePattern, IsLibraryLocal},
-	{forEachAiRuntimeCodeSourcePattern, IsLibraryLocal},
-}
 
 // CheckSameNameUploads rejects the libraries that the upload would write to the same
 // remote path. The build checks the same right after it chooses the files; the deploy
@@ -122,7 +99,7 @@ func checkSameNameUploads(b *bundle.Bundle, libs map[string][]LocationToUpdate, 
 				if l.location.File != "" {
 					locations = append(locations, l.location)
 				}
-				paths = append(paths, dyn.ToStructPath(configPath))
+				paths = append(paths, configPath)
 			}
 		}
 		diags = append(diags, diag.Diagnostic{
@@ -165,9 +142,9 @@ func displayLibraryPath(b *bundle.Bundle, source string) string {
 // configPathOfSource returns the configuration field that names a library. For an
 // artifact file, collectLocalLibraries records the remote_path field it sets, and the
 // file is named by the source field next to it.
-func configPathOfSource(p dyn.Path) dyn.Path {
-	if len(p) > 0 && p[len(p)-1].Key() == "remote_path" {
-		return append(slices.Clone(p[:len(p)-1]), dyn.Key("source"))
+func configPathOfSource(p *structpath.PathNode) *structpath.PathNode {
+	if k, ok := p.StringKey(); ok && k == "remote_path" {
+		return structpath.NewStringKey(p.Parent(), "source")
 	}
 	return p
 }

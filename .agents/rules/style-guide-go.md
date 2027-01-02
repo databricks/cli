@@ -16,7 +16,7 @@ Code you author should be consistent with the codebase and concise. Many convent
 
 **RULE: When a slice built from map iteration is observable (tests, logs, update masks, wire format), sort it.** Unsorted is fine when nothing downstream observes the order.
 
-**RULE: When mutating an API response by round-tripping JSON, decode with `json.Decoder` + `UseNumber()`.** `map[string]any` round-trips corrupt int64 values above 2^53 and alphabetize keys; `libs/dyn/jsonloader` has the same int64 hazard.
+**RULE: When mutating an API response by round-tripping JSON, decode with `json.Decoder` + `UseNumber()`.** `map[string]any` round-trips corrupt int64 values above 2^53 and alphabetize keys.
 
 **RULE: `encoding/csv` with `UseCRLF = true` also rewrites newlines embedded in quoted fields to `\r\n`.**
 

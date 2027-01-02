@@ -1,0 +1,35 @@
+
+>>> [CLI] bundle validate
+Warning: expected map, found string
+  at resources.jobs.j.parameters[0]
+  in databricks.yml:9:11
+
+Warning: unknown field: z
+  at resources.jobs.j.parameters[1]
+  in databricks.yml:12:11
+
+Name: complex-dropped-element
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/complex-dropped-element/default
+
+Found 2 warnings
+
+>>> [CLI] bundle validate -o json | jq '.resources.jobs.j | {parameters}'
+Warning: expected map, found string
+  at resources.jobs.j.parameters[0]
+  in databricks.yml:9:11
+
+Warning: unknown field: z
+  at resources.jobs.j.parameters[1]
+  in databricks.yml:12:11
+
+{
+  "parameters": [
+    {
+      "default": "x",
+      "name": "b"
+    }
+  ]
+}

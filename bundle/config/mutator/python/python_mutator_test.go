@@ -9,17 +9,15 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn/convert"
+	"github.com/databricks/cli/libs/structs/structpath"
 
 	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/env"
-	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/require"
-
-	"github.com/databricks/cli/libs/dyn"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/bitmap"
@@ -132,11 +130,11 @@ workspace: { current_user: { userName: test }}`)
 	assert.Contains(t, text, "P   resources.pipelines")
 	assert.Contains(t, text, "P   resources.pipelines.*.name")
 
-	// output of locations.json should be applied to underlying dyn.Value
-	err = b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
+	// output of locations.json should be applied to underlying configuration
+	{
 		// location is databricks.yml, because output contains resource as-is
-		jobName0, err := dyn.GetByPath(v, dyn.MustPathFromString("resources.jobs.job0.name"))
-		require.NoError(t, err)
+		jobName0 := b.Config.View().Lookup(structpath.MustParsePath("resources.jobs.job0.name"))
+		require.True(t, jobName0.IsValid())
 		assert.Equal(t, []diag.Location{
 			{
 				File:   "databricks.yml",
@@ -145,8 +143,8 @@ workspace: { current_user: { userName: test }}`)
 			},
 		}, jobName0.Locations())
 
-		jobName1, err := dyn.GetByPath(v, dyn.MustPathFromString("resources.jobs.job1.name"))
-		require.NoError(t, err)
+		jobName1 := b.Config.View().Lookup(structpath.MustParsePath("resources.jobs.job1.name"))
+		require.True(t, jobName1.IsValid())
 		assert.Equal(t, []diag.Location{
 			{
 				File:   filepath.Join(rootPath, "src/examples/job1.py"),
@@ -155,8 +153,8 @@ workspace: { current_user: { userName: test }}`)
 			},
 		}, jobName1.Locations())
 
-		pipelineName0, err := dyn.GetByPath(v, dyn.MustPathFromString("resources.pipelines.pipeline0.name"))
-		require.NoError(t, err)
+		pipelineName0 := b.Config.View().Lookup(structpath.MustParsePath("resources.pipelines.pipeline0.name"))
+		require.True(t, pipelineName0.IsValid())
 		assert.Equal(t, []diag.Location{
 			{
 				File:   filepath.Join(rootPath, "src/examples/pipeline0.py"),
@@ -165,9 +163,7 @@ workspace: { current_user: { userName: test }}`)
 			},
 		}, pipelineName0.Locations())
 
-		return v, nil
-	})
-	assert.NoError(t, err)
+	}
 
 	assert.Len(t, diags, 1)
 	assert.Equal(t, "job doesn't have any tasks", diags[0].Summary)
@@ -228,24 +224,22 @@ resources:
 	assert.Equal(t, "job_0", b.Config.Resources.Jobs["job0"].Name)
 	assert.Equal(t, "my job", b.Config.Resources.Jobs["job0"].Description)
 
-	err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
+	{
 		// 'name' wasn't changed, so it keeps its location
-		name, err := dyn.GetByPath(v, dyn.MustPathFromString("resources.jobs.job0.name"))
-		require.NoError(t, err)
+		name := b.Config.View().Lookup(structpath.MustParsePath("resources.jobs.job0.name"))
+		require.True(t, name.IsValid())
 		assert.Equal(t, "databricks.yml", name.Location().File)
 
 		// 'description' was updated by Python code and has location of generated file until
 		// we implement source maps
-		description, err := dyn.GetByPath(v, dyn.MustPathFromString("resources.jobs.job0.description"))
-		require.NoError(t, err)
+		description := b.Config.View().Lookup(structpath.MustParsePath("resources.jobs.job0.description"))
+		require.True(t, description.IsValid())
 
 		expectedVirtualPath, err := filepath.Abs(generatedFileName)
 		require.NoError(t, err)
 		assert.Equal(t, expectedVirtualPath, description.Location().File)
 
-		return v, nil
-	})
-	assert.NoError(t, err)
+	}
 
 	// The field the mutator set on a YAML resource is recorded in the bitmap.
 	bits, err := b.Bitmap.Bits(struct{}{})
@@ -365,7 +359,7 @@ func TestPythonDuplicateKeyWarningsWithoutPythonLocation(t *testing.T) {
 		ID:        diag.YAMLDuplicateKey,
 		Severity:  diag.Warning,
 		Locations: []diag.Location{{File: filepath.Join("root", generatedFileName), Line: 1, Column: 2}},
-		Paths:     dyn.ToStructPaths(dyn.MustPathFromString("resources.jobs.job0.tags.1")),
+		Paths:     []*structpath.PathNode{structpath.MustParsePath("resources.jobs.job0.tags.1")},
 	}}
 
 	diags = pythonDuplicateKeyWarnings(diags, newPythonLocations())
@@ -521,10 +515,25 @@ func TestApplyBackwardCompatibilityFixes(t *testing.T) {
 		},
 	}
 
-	err := applyBackwardsCompatibilityFixes(b)
+	applyBackwardsCompatibilityFixes(b)
 
-	assert.NoError(t, err)
 	assert.Equal(t, config.Python{VEnvPath: ".venv"}, b.Config.Experimental.Python)
+}
+
+func TestApplyBackwardCompatibilityFixes_references(t *testing.T) {
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Python: config.Python{
+				VEnvPath: ".venv",
+			},
+		},
+	}
+	require.NoError(t, b.Config.SetReference(structpath.NewPath(nil, "python", "resources"), "${var.loaders}"))
+
+	applyBackwardsCompatibilityFixes(b)
+
+	assert.Equal(t, "${var.loaders}", b.Config.ReferenceAt(structpath.NewPath(nil, "experimental", "python", "resources")))
+	assert.Equal(t, "${var.loaders}", b.Config.ReferenceAt(structpath.NewPath(nil, "python", "resources")))
 }
 
 func TestApplyBackwardCompatibilityFixes_unchanged(t *testing.T) {
@@ -541,9 +550,8 @@ func TestApplyBackwardCompatibilityFixes_unchanged(t *testing.T) {
 		},
 	}
 
-	err := applyBackwardsCompatibilityFixes(b)
+	applyBackwardsCompatibilityFixes(b)
 
-	assert.NoError(t, err)
 	assert.Equal(t, config.Python{VEnvPath: "should_remain_unchanged"}, b.Config.Experimental.Python)
 }
 
@@ -562,20 +570,14 @@ func TestInterpreterPath(t *testing.T) {
 	}
 }
 
-func TestStrictNormalize(t *testing.T) {
-	// NB: there is no way to trigger diag.Error, so we don't test it
+func TestLoadOutputStrict(t *testing.T) {
+	// Warnings when decoding the output are a bug in the Python code and are errors.
+	output := `{"resources": {"jobs": {"my_job": {"max_concurrent_runs": "abc"}}}}`
 
-	type TestStruct struct {
-		A int `json:"a"`
-	}
+	_, diags := loadOutput(t.TempDir(), strings.NewReader(output), newPythonLocations())
 
-	value := dyn.NewValue(map[string]dyn.Value{"A": dyn.NewValue("abc", nil)}, nil)
-
-	_, diags := convert.Normalize(TestStruct{}, value)
-	_, strictDiags := strictNormalize(TestStruct{}, value)
-
-	assert.False(t, diags.HasError())
-	assert.True(t, strictDiags.HasError())
+	require.True(t, diags.HasError())
+	assert.Equal(t, `cannot parse "abc" as an integer`, diags[0].Summary)
 }
 
 func TestCreateCacheDir(t *testing.T) {
@@ -701,7 +703,7 @@ func loadYaml(name, content string) *bundle.Bundle {
 		Config: *v,
 		Bitmap: bitmap.NewBuilder(),
 	}
-	b.Bitmap.Mark(v.Value())
+	b.Bitmap.Mark(v.View())
 	return b
 }
 
@@ -740,31 +742,25 @@ func interpreterPath(venvPath string) string {
 }
 
 func TestCheckEmptyResourceKeys(t *testing.T) {
-	location := diag.Location{File: "resources.py", Line: 3, Column: 1}
-	root := dyn.V(map[string]dyn.Value{
-		"resources": dyn.V(map[string]dyn.Value{
-			"jobs": dyn.V(map[string]dyn.Value{
-				"":   dyn.NewValue(map[string]dyn.Value{}, []diag.Location{location}),
-				"ok": dyn.V(map[string]dyn.Value{}),
-			}),
-		}),
-	})
+	root, diags := config.LoadFromBytes("resources.py", []byte("resources:\n  jobs:\n    \"\": {}\n    ok: {}\n"))
+	require.Empty(t, diags)
 
-	diags := checkEmptyResourceKeys(root)
+	diags = checkEmptyResourceKeys(root)
 
 	assert.Equal(t, diag.Diagnostics{
 		{
 			Severity:  diag.Error,
 			Summary:   "resource key must not be empty",
 			Detail:    validate.RenameResourceKeyDetail,
-			Locations: []diag.Location{location},
+			Locations: []diag.Location{{File: "resources.py", Line: 3, Column: 9}},
 			Paths:     structpath.NewPathSlice("resources", "jobs", ""),
 		},
 	}, diags)
 }
 
 func TestCheckEmptyResourceKeys_noResources(t *testing.T) {
-	root := dyn.V(map[string]dyn.Value{"resources": dyn.NilValue})
+	root, diags := config.LoadFromBytes("resources.py", []byte("resources: null\n"))
+	require.Empty(t, diags)
 
 	assert.Empty(t, checkEmptyResourceKeys(root))
 }

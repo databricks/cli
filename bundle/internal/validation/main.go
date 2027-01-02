@@ -4,15 +4,13 @@ import (
 	"log"
 )
 
-// This package is meant to be run from the root of the CLI repo.
+// This package is meant to be run from the root of the CLI repo. It generates the
+// resource iterators (bundle/config/resources_iterate.go). The required, enum and
+// strings walks and the resource defaults are not generated: they walk by the cached
+// struct information of libs/structs/structinfo.
 func main() {
-	err := generateRequiredFields("bundle/internal/validation/generated")
+	err := generateResourcesIterate("bundle/config/resources_iterate.go")
 	if err != nil {
-		log.Fatalf("Error generating required fields: %v", err)
-	}
-
-	err = generateEnumFields("bundle/internal/validation/generated")
-	if err != nil {
-		log.Fatalf("Error generating enum fields: %v", err)
+		log.Fatalf("Error generating the resource iterators: %v", err)
 	}
 }

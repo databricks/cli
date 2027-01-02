@@ -4,13 +4,16 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/walk"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 type referenceableResourceKeys struct{ bundle.RO }
@@ -32,40 +35,38 @@ func (*referenceableResourceKeys) Name() string {
 	return "validate:referenceable_resource_keys"
 }
 
-var resourcePattern = dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey())
-
 func (*referenceableResourceKeys) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 
-	root := b.Config.Value()
-	_, err := dyn.MapByPattern(root, resourcePattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-		if dynvar.IsPureVariableReference("${" + p.String() + "}") {
-			return v, nil
+	root := &b.Config
+	view := root.View()
+	for _, g := range root.Resources.AllResources() {
+		group := g.Description.PluralName
+		for key := range g.Resources {
+			if structvar.IsPureVariableReference("${resources." + group + "." + key + "}") {
+				continue
+			}
+			p := structpath.NewPath(nil, "resources", group, key)
+			for _, linked := range linkedByReference(root, group, key, view.Lookup(p)) {
+				diags = diags.Append(diag.Diagnostic{
+					Severity: diag.Error,
+					Summary:  fmt.Sprintf("resource key %q cannot be referenced, so %s cannot be deployed", key, linked),
+					Detail: "Permissions and grants are linked to their resource, resources to the bundle catalog " +
+						"or schema they are in, and genie agents to the bundle volumes they list, with a " +
+						"${resources...} reference. " +
+						"Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, " +
+						"digit or underscore and ending with a letter or a digit. If the resource is already deployed, " +
+						"keep it: before the rename, in every target it is deployed to (-t TARGET), run " +
+						"\"databricks bundle deployment migrate\" if the target still uses Terraform state, note the " +
+						"resource ID from \"databricks bundle summary -o json\" and run " +
+						"\"databricks bundle deployment unbind KEY\" (\"unbind -- KEY\" for a key that starts with a " +
+						"hyphen). After the rename, run \"databricks bundle deployment bind NEW_KEY RESOURCE_ID\" in " +
+						"each of those targets. Otherwise the next deploy deletes the resource and creates a new one.",
+					Locations: root.GetLocationsOfExact(p),
+					Paths:     []*structpath.PathNode{p},
+				})
+			}
 		}
-		group, key := p[1].Key(), p[2].Key()
-		for _, linked := range linkedByReference(root, group, key, v) {
-			diags = diags.Append(diag.Diagnostic{
-				Severity: diag.Error,
-				Summary:  fmt.Sprintf("resource key %q cannot be referenced, so %s cannot be deployed", key, linked),
-				Detail: "Permissions and grants are linked to their resource, resources to the bundle catalog " +
-					"or schema they are in, and genie agents to the bundle volumes they list, with a " +
-					"${resources...} reference. " +
-					"Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, " +
-					"digit or underscore and ending with a letter or a digit. If the resource is already deployed, " +
-					"keep it: before the rename, in every target it is deployed to (-t TARGET), run " +
-					"\"databricks bundle deployment migrate\" if the target still uses Terraform state, note the " +
-					"resource ID from \"databricks bundle summary -o json\" and run " +
-					"\"databricks bundle deployment unbind KEY\" (\"unbind -- KEY\" for a key that starts with a " +
-					"hyphen). After the rename, run \"databricks bundle deployment bind NEW_KEY RESOURCE_ID\" in " +
-					"each of those targets. Otherwise the next deploy deletes the resource and creates a new one.",
-				Locations: v.Locations(),
-				Paths:     dyn.ToStructPaths(p),
-			})
-		}
-		return v, nil
-	})
-	if err != nil {
-		return diags.Extend(diag.FromErr(err))
 	}
 
 	// Resources are visited in random order.
@@ -77,14 +78,15 @@ func (*referenceableResourceKeys) Apply(_ context.Context, b *bundle.Bundle) dia
 
 // linkedByReference returns what the CLI links to resources.<group>.<key> with a
 // reference to it.
-func linkedByReference(root dyn.Value, group, key string, v dyn.Value) []string {
+func linkedByReference(root *config.Root, group, key string, v structvar.View) []string {
 	var linked []string
 	// The direct engine plans a permissions list even when it is empty. Only on a
 	// cluster policy does an empty list get this far: ApplyBundlePermissions drops it
 	// and FixPermissions fills it for every other group, but both skip cluster policies.
 	// SecretScopeFixups, which runs after this check, drops an empty list on a secret
 	// scope, so only a scope with permissions gets an ACL node.
-	_, hasPermissions := v.Get("permissions").AsSequence()
+	permissions := v.Get("permissions")
+	hasPermissions := permissions.IsValid() && permissions.Kind() != structvar.KindString
 	if group == "secret_scopes" {
 		hasPermissions = hasItems(v, "permissions")
 	}
@@ -104,27 +106,28 @@ func linkedByReference(root dyn.Value, group, key string, v dyn.Value) []string 
 
 // hasItems reports whether field is a non-empty list. The direct engine skips a new
 // grants node with an empty list (ResourceGrants.IsEmptyState), so it needs no reference.
-func hasItems(v dyn.Value, field string) bool {
-	items, ok := v.Get(field).AsSequence()
-	return ok && len(items) > 0
+func hasItems(v structvar.View, field string) bool {
+	for range v.Get(field).Sequence() {
+		return true
+	}
+	return false
 }
 
 // resourcesContaining returns the sorted paths of the resources with a string value
 // that contains s.
-func resourcesContaining(root dyn.Value, s string) []string {
-	var paths []string
-	_, _ = dyn.MapByPattern(root, resourcePattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-		found := false
-		_ = dyn.WalkReadOnly(v, func(_ dyn.Path, v dyn.Value) error {
-			str, ok := v.AsString()
-			found = found || (ok && strings.Contains(str, s))
-			return nil
-		})
-		if found {
-			paths = append(paths, p.String())
+func resourcesContaining(root *config.Root, s string) []string {
+	found := map[string]bool{}
+	add := func(p *structpath.PathNode, str string) {
+		if p.Len() >= 3 && strings.Contains(str, s) {
+			found[p.Prefix(3).KeyString()] = true
 		}
-		return v, nil
+	}
+	walk.ResourceStrings(root, walk.WithReferences, func(n *walk.Node, str string) (string, bool) {
+		add(n.Path(), str)
+		return "", false
 	})
-	slices.Sort(paths)
-	return paths
+	for p, ref := range root.ReferencesUnder(structpath.NewStringKey(nil, "resources")) {
+		add(p, ref)
+	}
+	return slices.Sorted(maps.Keys(found))
 }

@@ -1,0 +1,5 @@
+bundle:
+  name: no-match
+
+include:
+  - nothing/*.yml

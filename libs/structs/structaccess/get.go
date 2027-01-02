@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
-	"sync"
+
+	"github.com/databricks/cli/libs/structs/structinfo"
 
 	"github.com/databricks/cli/libs/structs/structpath"
-	"github.com/databricks/cli/libs/structs/structtag"
 )
 
 // NotFoundError is returned when a map key, slice index, or key-value selector is not found.
@@ -139,16 +139,16 @@ func Get(v any, path *structpath.PathNode) (any, error) {
 func accessKey(v reflect.Value, key string, path *structpath.PathNode) (reflect.Value, error) {
 	switch v.Kind() {
 	case reflect.Struct:
-		fv, fm, owner, ok := findStructFieldMetaByKey(v, key)
+		fv, f, fsf, ok := structField(v, key)
 		if !ok {
 			return reflect.Value{}, fmt.Errorf("%s: field %q not found in %s", path.String(), key, v.Type())
 		}
 
 		// ForceSendFields is only managed by the struct that declares the field.
-		force := forceSendFieldsContains(owner, fm.sf.Name)
+		force := forceSendFieldsContains(fsf, f.GolangName)
 
 		// Honor omitempty: if present and value is empty and not forced, treat as omitted (nil).
-		if fm.omitEmpty && !force {
+		if !f.ForceEmpty && !force {
 			if fv.Kind() == reflect.Pointer {
 				if fv.IsNil() {
 					return reflect.Value{}, nil
@@ -228,168 +228,44 @@ func accessKeyValue(v reflect.Value, key, value string, path *structpath.PathNod
 	return reflect.Value{}, &NotFoundError{fmt.Sprintf("%s: no element found with %s=%q", path.String(), key, value)}
 }
 
-type directFieldMeta struct {
-	idx       int
-	sf        reflect.StructField
-	omitEmpty bool
+// structField returns the field of struct v with the JSON name key, also in the structs v
+// embeds (see [structinfo.StructOf]), and the ForceSendFields that governs it: the one the
+// struct that declares the field declares (invalid if there is none). A struct that embeds
+// another shadows its ForceSendFields deliberately (see resources.PostgresProjectConfig).
+// Internal and read-only fields, the EmbeddedSlice field and a field in a struct embedded by
+// a nil pointer are not found.
+func structField(v reflect.Value, key string) (reflect.Value, *structinfo.StructField, reflect.Value, bool) {
+	info := structinfo.StructOf(v.Type())
+	f := accessibleField(info, key)
+	if f == nil {
+		return reflect.Value{}, nil, reflect.Value{}, false
+	}
+	fv := structinfo.FieldByIndex(v, f.Index)
+	if !fv.IsValid() {
+		return reflect.Value{}, nil, reflect.Value{}, false
+	}
+	var fsf reflect.Value
+	if f.ForceSendGroup >= 0 {
+		fsf = structinfo.FieldByIndex(v, info.ForceSendGroups[f.ForceSendGroup])
+	}
+	return fv, f, fsf, true
 }
 
-type structMeta struct {
-	direct       map[string]directFieldMeta
-	embeds       []int
-	forceSendIdx int
+// accessibleField returns the field with the JSON name key that structaccess reaches, or nil:
+// the first one that is not hidden.
+func accessibleField(info *structinfo.Struct, key string) *structinfo.StructField {
+	f := info.Field(key)
+	if f != nil && f.Hidden {
+		f = info.Shadowed[key]
+	}
+	if f == nil || f.GolangName == structinfo.EmbeddedSliceFieldName {
+		return nil
+	}
+	return f
 }
 
-var structMetaCache sync.Map // map[reflect.Type]*structMeta
-
-// getStructMeta returns the fields of struct type t that can be accessed by JSON name, its
-// embedded structs and its own ForceSendFields, building them on the first call for t. When
-// two fields share a JSON name, the first declared one wins.
-func getStructMeta(t reflect.Type) *structMeta {
-	if cached, ok := structMetaCache.Load(t); ok {
-		return cached.(*structMeta)
-	}
-	meta := &structMeta{
-		direct:       make(map[string]directFieldMeta),
-		forceSendIdx: -1,
-	}
-	for i := range t.NumField() {
-		sf := t.Field(i)
-		if sf.Name == "ForceSendFields" && !sf.Anonymous {
-			meta.forceSendIdx = i
-		}
-		if sf.Anonymous {
-			ft := sf.Type
-			for ft.Kind() == reflect.Pointer {
-				ft = ft.Elem()
-			}
-			if ft.Kind() == reflect.Struct {
-				meta.embeds = append(meta.embeds, i)
-			}
-			continue
-		}
-		// EmbeddedSlice fields are not accessible by name.
-		if sf.PkgPath != "" || sf.Name == EmbeddedSliceFieldName || IsSkippedField(sf) {
-			continue
-		}
-		jtag := structtag.JSONTag(sf.Tag.Get("json"))
-		name := jtag.Name()
-		if name == "" {
-			continue
-		}
-		// Skip fields marked as internal or readonly via bundle tag.
-		btag := structtag.BundleTag(sf.Tag.Get("bundle"))
-		if btag.Internal() || btag.ReadOnly() {
-			continue
-		}
-		if _, exists := meta.direct[name]; !exists {
-			meta.direct[name] = directFieldMeta{
-				idx:       i,
-				sf:        sf,
-				omitEmpty: jtag.OmitEmpty(),
-			}
-		}
-	}
-	actual, _ := structMetaCache.LoadOrStore(t, meta)
-	return actual.(*structMeta)
-}
-
-// findStructFieldMetaByKey is findStructFieldByKey with the field's cached metadata.
-func findStructFieldMetaByKey(v reflect.Value, key string) (reflect.Value, directFieldMeta, reflect.Value, bool) {
-	// First pass: direct fields
-	meta := getStructMeta(v.Type())
-	if fm, ok := meta.direct[key]; ok {
-		return v.Field(fm.idx), fm, v, true
-	}
-	if len(meta.embeds) == 0 {
-		return reflect.Value{}, directFieldMeta{}, reflect.Value{}, false
-	}
-
-	// Second pass: search embedded anonymous structs (flattening semantics) breadth-first, one
-	// level of embedding at a time. Not depth-first: encoding/json resolves a name declared at
-	// two embedding depths in favor of the shallower one, so descending fully into the first
-	// embed could pick a field three levels down over the same name two levels down in a
-	// later one -- and then reading or writing the field would not be the field serialized
-	// under that name.
-	type embedNode struct {
-		val  reflect.Value
-		meta *structMeta
-	}
-	// seen visits each embedded type once, as encoding/json's typeFields does. Without it a
-	// struct embedding a pointer to itself would enqueue the same type forever whenever the
-	// key is not found at all.
-	seen := map[reflect.Type]bool{v.Type(): true}
-	var level []embedNode
-	for _, idx := range meta.embeds {
-		if fv, ok := derefEmbedded(v.Field(idx)); ok && !seen[fv.Type()] {
-			seen[fv.Type()] = true
-			level = append(level, embedNode{val: fv, meta: getStructMeta(fv.Type())})
-		}
-	}
-	for len(level) > 0 {
-		var next []embedNode
-		for _, node := range level {
-			if fm, ok := node.meta.direct[key]; ok {
-				return node.val.Field(fm.idx), fm, node.val, true
-			}
-			for _, idx := range node.meta.embeds {
-				if fv, ok := derefEmbedded(node.val.Field(idx)); ok && !seen[fv.Type()] {
-					seen[fv.Type()] = true
-					next = append(next, embedNode{val: fv, meta: getStructMeta(fv.Type())})
-				}
-			}
-		}
-		level = next
-	}
-
-	return reflect.Value{}, directFieldMeta{}, reflect.Value{}, false
-}
-
-func derefEmbedded(fv reflect.Value) (reflect.Value, bool) {
-	for fv.Kind() == reflect.Pointer {
-		if fv.IsNil() {
-			// Not initialized; can't descend.
-			return reflect.Value{}, false
-		}
-		fv = fv.Elem()
-	}
-	if fv.Kind() != reflect.Struct {
-		return reflect.Value{}, false
-	}
-	return fv, true
-}
-
-// findStructFieldByKey searches exported fields of struct v for a field matching key.
-// It matches json tag name (when present and not "-") only.
-// It also searches embedded anonymous structs recursively (flattening semantics), which
-// FindStructFieldByKeyType does too: a bundle resource embeds a config struct that embeds
-// the SDK request struct, so its fields sit two levels down.
-// Returns: fieldValue, structField, owner (the struct value declaring the field), found
-func findStructFieldByKey(v reflect.Value, key string) (reflect.Value, reflect.StructField, reflect.Value, bool) {
-	fv, fm, owner, ok := findStructFieldMetaByKey(v, key)
-	if !ok {
-		return reflect.Value{}, reflect.StructField{}, reflect.Value{}, false
-	}
-	return fv, fm.sf, owner, true
-}
-
-// forceSendFields returns the ForceSendFields slice a struct declares itself. A struct that
-// embeds another shadows it deliberately -- see resources.PostgresProjectConfig -- so only
-// the declaring struct tracks a field of its own.
-func forceSendFields(owner reflect.Value) reflect.Value {
-	if !owner.IsValid() || owner.Kind() != reflect.Struct {
-		return reflect.Value{}
-	}
-	idx := getStructMeta(owner.Type()).forceSendIdx
-	if idx < 0 {
-		return reflect.Value{}
-	}
-	return owner.Field(idx)
-}
-
-// forceSendFieldsContains reports whether a struct forces the named field to be sent.
-func forceSendFieldsContains(owner reflect.Value, name string) bool {
-	fsf := forceSendFields(owner)
+// forceSendFieldsContains reports whether the ForceSendFields fsf lists the named field.
+func forceSendFieldsContains(fsf reflect.Value, name string) bool {
 	if !fsf.IsValid() {
 		return false
 	}

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,7 +23,7 @@ func setPaths(schema []string, bits []bool) []string {
 }
 
 // markedBits returns the bits a Builder sets for cfg, without telemetry.
-func markedBits(t *testing.T, cfg dyn.Value) []bool {
+func markedBits(t *testing.T, cfg structvar.View) []bool {
 	t.Helper()
 	b := NewBuilder()
 	b.Mark(cfg)
@@ -32,11 +32,11 @@ func markedBits(t *testing.T, cfg dyn.Value) []bool {
 	return bits
 }
 
-func loadValue(t *testing.T, yaml string) dyn.Value {
+func loadValue(t *testing.T, yaml string) structvar.View {
 	t.Helper()
 	root, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
 	require.Empty(t, diags)
-	return root.Value()
+	return root.View()
 }
 
 func TestBitsPresence(t *testing.T) {
@@ -70,9 +70,9 @@ variables:
 `))
 	require.Empty(t, diags)
 	schema := EmbeddedSchema()
-	assert.Equal(t, []string{"variables", "variables.*", "variables.*.default"}, setPaths(schema, markedBits(t, odd.Value())))
+	assert.Equal(t, []string{"variables", "variables.*", "variables.*.default"}, setPaths(schema, markedBits(t, odd.View())))
 
-	bits := markedBits(t, root.Value())
+	bits := markedBits(t, root.View())
 
 	assert.Equal(t, []string{
 		"bundle",
@@ -112,7 +112,7 @@ targets:
 	require.Empty(t, diags)
 
 	schema := EmbeddedSchema()
-	bits := markedBits(t, root.Value())
+	bits := markedBits(t, root.View())
 	assert.Equal(t, []string{"bundle", "bundle.name"}, setPaths(schema, bits))
 }
 
@@ -179,7 +179,7 @@ func TestBitsBoolValues(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			root, diags := config.LoadFromBytes("databricks.yml", []byte(tc.yaml))
 			require.Empty(t, diags)
-			bits := markedBits(t, root.Value())
+			bits := markedBits(t, root.View())
 			assert.Equal(t, tc.want, setPaths(schema, bits))
 		})
 	}
@@ -310,7 +310,7 @@ resources:
 	b.ReportAllocs()
 	for b.Loop() {
 		builder := NewBuilder()
-		builder.Mark(root.Value())
+		builder.Mark(root.View())
 		_, err := builder.Bits(tm)
 		if err != nil {
 			b.Fatal(err)
@@ -320,11 +320,11 @@ resources:
 
 func TestNilBuilder(t *testing.T) {
 	var b *Builder
-	cfg := dyn.V(map[string]dyn.Value{"bundle": dyn.V(map[string]dyn.Value{"name": dyn.V("x")})})
+	cfg := config.Root{Bundle: config.Bundle{Name: "x"}}
 	assert.NotPanics(t, func() {
-		b.Mark(cfg)
-		b.MarkChanges(dyn.InvalidValue, cfg)
-		b.ResolveVariables(cfg)
+		b.Mark(cfg.View())
+		b.MarkChanges(structvar.View{}, cfg.View())
+		b.ResolveVariables(cfg.View())
 	})
 }
 
@@ -343,7 +343,7 @@ var builderSink *Builder
 // Builders share the embedded index, but each has its own bits.
 func TestNewBuilderIsIndependent(t *testing.T) {
 	marked := NewBuilder()
-	marked.Mark(dyn.V(map[string]dyn.Value{"bundle": dyn.V(map[string]dyn.Value{"name": dyn.V("x")})}))
+	marked.Mark(loadValue(t, `bundle: {name: x}`))
 	got, err := NewBuilder().Bits(struct{}{})
 	require.NoError(t, err)
 	assert.Equal(t, make([]bool, len(EmbeddedSchema())), got)

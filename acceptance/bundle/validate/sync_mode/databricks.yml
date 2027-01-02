@@ -48,3 +48,8 @@ targets:
     workspace:
       sync_mode: immutable
       file_path: /Workspace/Shared/files
+  # A written file_path is rejected even when it equals the default.
+  immutable_default_file_path:
+    workspace:
+      sync_mode: immutable
+      file_path: ${workspace.root_path}/files

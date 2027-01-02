@@ -4,7 +4,6 @@ import (
 	"reflect"
 
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structwalk"
@@ -76,15 +75,12 @@ func getSensitiveFields() map[string][]FieldRule {
 
 // IsSensitiveResourceField reports whether p is a field under resources.<type>.<key>
 // that the resource type declares as sensitive.
-func IsSensitiveResourceField(p dyn.Path) bool {
-	if len(p) < 4 || p[0].Key() != "resources" {
+func IsSensitiveResourceField(p *structpath.PathNode) bool {
+	if p.Len() < 4 || p.KeyAt(0) != "resources" {
 		return false
 	}
-	field, err := structpath.ParsePath(p[3:].String())
-	if err != nil {
-		return false
-	}
-	for _, rule := range GetResourceConfig(p[1].Key()).SensitiveFields {
+	field := p.SkipPrefix(3)
+	for _, rule := range GetResourceConfig(p.KeyAt(1)).SensitiveFields {
 		if field.HasPatternPrefix(rule.Field) {
 			return true
 		}
@@ -95,21 +91,17 @@ func IsSensitiveResourceField(p dyn.Path) bool {
 // RefersToSensitiveResourceField reports whether the reference target p names a sensitive
 // field, a field inside one, a parent of one, or a resource that has one: resolving any of
 // these copies a value the resource type keeps out of plain text.
-func RefersToSensitiveResourceField(p dyn.Path) bool {
-	if len(p) < 3 || p[0].Key() != "resources" {
+func RefersToSensitiveResourceField(p *structpath.PathNode) bool {
+	if p.Len() < 3 || p.KeyAt(0) != "resources" {
 		return false
 	}
-	rules := GetResourceConfig(p[1].Key()).SensitiveFields
+	rules := GetResourceConfig(p.KeyAt(1)).SensitiveFields
 	if len(rules) == 0 {
 		return false
 	}
-	if len(p) == 3 {
+	if p.Len() == 3 {
 		// The whole resource holds every sensitive field of its type.
 		return true
 	}
-	field, err := structpath.ParsePath(p[3:].String())
-	if err != nil {
-		return false
-	}
-	return TouchesSensitiveField(rules, field)
+	return TouchesSensitiveField(rules, p.SkipPrefix(3))
 }

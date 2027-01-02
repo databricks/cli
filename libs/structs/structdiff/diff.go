@@ -7,7 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/structs/structinfo"
+
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structtag"
 )
@@ -231,7 +232,7 @@ func diffStruct(ctx *diffContext, path *structpath.PathNode, s1, s2 reflect.Valu
 		// Continue traversing embedded structs. Do not add the key to the path though. An
 		// anonymous field carrying a json name is not one of these: encoding/json serializes it
 		// as a nested object, so it is handled as a named field below.
-		if structaccess.IsFlattenedEmbed(sf) {
+		if structinfo.IsFlattenedEmbed(sf) {
 			if err := diffValues(ctx, path, s1.Field(i), s2.Field(i), changes); err != nil {
 				return err
 			}
@@ -239,7 +240,7 @@ func diffStruct(ctx *diffContext, path *structpath.PathNode, s1, s2 reflect.Valu
 		}
 
 		// Only the exact tag json:"-" skips a field; json:"-," names it "-".
-		if structaccess.IsSkippedField(sf) {
+		if structinfo.IsSkippedField(sf) {
 			continue
 		}
 
@@ -248,7 +249,7 @@ func diffStruct(ctx *diffContext, path *structpath.PathNode, s1, s2 reflect.Valu
 		// Resolve field name from JSON tag or fall back to Go field name
 		fieldName := jsonTag.Name()
 
-		isEmbed := sf.Name == structaccess.EmbeddedSliceFieldName
+		isEmbed := sf.Name == structinfo.EmbeddedSliceFieldName
 
 		if fieldName == "" || isEmbed {
 			fieldName = sf.Name

@@ -77,6 +77,17 @@ resources:
 `,
 		},
 		{
+			// A key with a space is read by makePlan, so it does not hide a cycle elsewhere.
+			name: "spaced_resource_key",
+			yaml: `
+resources:
+  jobs:
+    "my job": {name: "x"}
+    b: {name: "${resources.jobs.b.id}"}
+`,
+			cycle: "cycle detected: resources.jobs.b refers to itself via ${resources.jobs.b.id}",
+		},
+		{
 			// A reference the plan resolves later does not hide a cycle elsewhere.
 			name: "cycle_next_to_non_resource_reference",
 			yaml: `

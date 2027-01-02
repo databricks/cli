@@ -10,9 +10,9 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structtag"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/cli/libs/structs/structwalk"
 )
 
@@ -101,17 +101,30 @@ func skipInternalFieldWalk(p string) bool {
 	return false
 }
 
-// matchesParent reports whether path, the path of a map in the configuration, is parent.
-func matchesParent(path dyn.Path, parent []string) bool {
-	if len(path) != len(parent) {
-		return false
-	}
-	for i, c := range path {
-		if parent[i] != "*" && parent[i] != c.Key() {
-			return false
+// matchingPaths returns the paths in view, in key order (see [structvar.View.MapItems]), that match parent, where "*" matches any
+// map key, with the views at them.
+func matchingPaths(view structvar.View, parent []string) ([]*structpath.PathNode, []structvar.View) {
+	paths := []*structpath.PathNode{nil}
+	views := []structvar.View{view}
+	for _, c := range parent {
+		var nextPaths []*structpath.PathNode
+		var nextViews []structvar.View
+		for i, v := range views {
+			if c != "*" {
+				if child := v.Get(c); child.IsValid() {
+					nextPaths = append(nextPaths, structpath.NewStringKey(paths[i], c))
+					nextViews = append(nextViews, child)
+				}
+				continue
+			}
+			for k, child := range v.MapItems() {
+				nextPaths = append(nextPaths, structpath.NewStringKey(paths[i], k))
+				nextViews = append(nextViews, child)
+			}
 		}
+		paths, views = nextPaths, nextViews
 	}
-	return true
+	return paths, views
 }
 
 func (m *warnInternalFields) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
@@ -120,51 +133,37 @@ func (m *warnInternalFields) Apply(_ context.Context, b *bundle.Bundle) diag.Dia
 		return diag.FromErr(err)
 	}
 
+	// Read the fields as written: a ${var...} string where a map belongs holds no fields
+	// to check, and a field written as a zero value is warned about too.
+	view := b.Config.View().WrittenAll()
 	var diags diag.Diagnostics
-	err = b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
-		// Walk the configuration rather than look the patterns up: a value can still be a
-		// ${var...} string where a map belongs, and then it holds no fields to check.
-		return dyn.Walk(root, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-			if len(p) == 1 && skipInternalFieldWalk(p[0].Key()) {
-				return v, dyn.ErrSkip
+	var drop []*structpath.PathNode
+	for _, f := range fields {
+		parents, views := matchingPaths(view, f.parent)
+		for i, parent := range parents {
+			v := views[i].Get(f.key)
+			if !v.IsValid() {
+				continue
 			}
-			m, ok := v.AsMap()
-			if !ok {
-				return v, nil
+			detail := "The CLI sets this field. The value in the configuration is ignored."
+			if f.hint != "" {
+				detail += " " + f.hint
 			}
-			drop := map[string]bool{}
-			for _, f := range fields {
-				if !matchesParent(p, f.parent) {
-					continue
-				}
-				pair, ok := m.GetPairByString(f.key)
-				if !ok {
-					continue
-				}
-				detail := "The CLI sets this field. The value in the configuration is ignored."
-				if f.hint != "" {
-					detail += " " + f.hint
-				}
-				diags = diags.Append(diag.Diagnostic{
-					Severity:  diag.Warning,
-					Summary:   "internal field: " + f.key,
-					Detail:    detail,
-					Locations: pair.Key.Locations(),
-					Paths:     dyn.ToStructPaths(p.Append(dyn.Key(f.key))),
-				})
-				drop[f.key] = true
-			}
-			if len(drop) == 0 {
-				return v, nil
-			}
-			out := dyn.NewMapping()
-			for _, kv := range m.Pairs() {
-				if !drop[kv.Key.MustString()] {
-					out.SetLoc(kv.Key.MustString(), kv.Key.Locations(), kv.Value)
-				}
-			}
-			return dyn.NewValue(out, v.Locations()), nil
-		})
-	})
-	return diags.Extend(diag.FromErr(err))
+			p := structpath.NewStringKey(parent, f.key)
+			diags = diags.Append(diag.Diagnostic{
+				Severity:  diag.Warning,
+				Summary:   "internal field: " + f.key,
+				Detail:    detail,
+				Locations: v.KeyLocations(),
+				Paths:     []*structpath.PathNode{p},
+			})
+			drop = append(drop, p)
+		}
+	}
+	for _, p := range drop {
+		if err := b.Config.Delete(p); err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+		}
+	}
+	return diags
 }

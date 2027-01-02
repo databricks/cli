@@ -15,7 +15,6 @@ import (
 	"github.com/databricks/cli/bundle/trampoline"
 	"github.com/databricks/cli/libs/dagrun"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -79,15 +78,15 @@ func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 			continue
 		}
 		d := diag.Errorf("cannot resolve %q: %s", "${"+f.Reference+"}", f.Err)
-		d[0].Locations = f.Value.Locations()
-		d[0].Paths = dyn.ToStructPaths(f.Path)
+		d[0].Locations = f.Locations
+		d[0].Paths = []*structpath.PathNode{f.Path}
 		diags = append(diags, d...)
 	}
 
 	missing = slices.DeleteFunc(missing, func(f direct.MissingReferenceTarget) bool {
 		// The plan does not see the references the wrapper moves, so they neither fail it nor
 		// make the id references fail it.
-		if beforeWheelWrapper && len(f.Path) > 0 && isInWheelTask(f.Path) && mayBeWrapped(b, f.Path) {
+		if beforeWheelWrapper && f.Path != nil && isInWheelTask(f.Path) && mayBeWrapped(b, f.Path) {
 			return true
 		}
 		// Deploy adds the immutable-folder snapshot to the config after this check.
@@ -109,9 +108,9 @@ func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 			summary += fmt.Sprintf("; plan and deploy fail on it unless %s is still deployed and --select leaves %s out", f.Target, f.Node)
 		}
 		d := diag.Diagnostics{{Severity: severity, Summary: summary}}
-		if len(f.Path) > 0 && (!m.afterBuild || !reorderedByBuild(b, f.Path)) {
-			d[0].Locations = f.Value.Locations()
-			d[0].Paths = dyn.ToStructPaths(f.Path)
+		if f.Path != nil && (!m.afterBuild || !reorderedByBuild(b, f.Path)) {
+			d[0].Locations = f.Locations
+			d[0].Paths = []*structpath.PathNode{f.Path}
 		}
 		diags = append(diags, d...)
 	}
@@ -122,16 +121,24 @@ func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 // typed config, so its entries no longer line up with their locations in the files: secret scope
 // ACLs (SecretScopeFixups deduplicates and sorts them) and, with the python wheel wrapper, job task
 // libraries (the wrapper drops the wheel libraries of the tasks it wraps).
-func reorderedByBuild(b *bundle.Bundle, path dyn.Path) bool {
-	if len(path) < 4 || path[0].Key() != "resources" {
+func reorderedByBuild(b *bundle.Bundle, path *structpath.PathNode) bool {
+	nodes := path.AsSlice()
+	key := func(i int) string {
+		if i >= len(nodes) {
+			return ""
+		}
+		k, _ := nodes[i].StringKey()
+		return k
+	}
+	if len(nodes) < 4 || key(0) != "resources" {
 		return false
 	}
-	switch path[1].Key() {
+	switch key(1) {
 	case "secret_scopes":
-		return path[3].Key() == "permissions"
+		return key(3) == "permissions"
 	case "jobs":
 		wrapper := b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.PythonWheelWrapper)
-		return wrapper && len(path) >= 6 && path[3].Key() == "tasks" && path[5].Key() == "libraries"
+		return wrapper && len(nodes) >= 6 && key(3) == "tasks" && key(5) == "libraries"
 	}
 	return false
 }
@@ -166,7 +173,7 @@ func cycleDiags(b *bundle.Bundle, cycle *dagrun.CycleError) diag.Diagnostics {
 	// Point at the resource the message names first: the one holding the reference that starts
 	// the cycle (in a cycle of one, Nodes[0] refers to itself).
 	node := cycle.Nodes[min(1, len(cycle.Nodes)-1)]
-	if path, err := structpath.ParsePath(node); err == nil {
+	if path, err := structpath.ParseKey(node); err == nil {
 		diags[0].Locations = b.Config.GetLocationsOf(path)
 		diags[0].Paths = []*structpath.PathNode{path}
 	}
@@ -175,17 +182,18 @@ func cycleDiags(b *bundle.Bundle, cycle *dagrun.CycleError) diag.Diagnostics {
 
 // isInWheelTask reports whether path is in a job task field that the python wheel wrapper moves out
 // of the tasks it wraps.
-func isInWheelTask(path dyn.Path) bool {
-	if len(path) < 6 || path[0].Key() != "resources" || path[1].Key() != "jobs" || path[3].Key() != "tasks" {
+func isInWheelTask(path *structpath.PathNode) bool {
+	if path.Len() < 6 || path.KeyAt(0) != "resources" || path.KeyAt(1) != "jobs" || path.KeyAt(3) != "tasks" {
 		return false
 	}
-	return trampoline.IsMovedTaskField(path[5:])
+	return trampoline.IsMovedTaskField(path.SkipPrefix(5))
 }
 
 // mayBeWrapped reports whether the python wheel wrapper may wrap the job task at path. The wrapper
 // decides after the build, which may upload a local library to the workspace, so a Python wheel
 // task with a local library may be wrapped too.
-func mayBeWrapped(b *bundle.Bundle, path dyn.Path) bool {
-	task := b.Config.Resources.Jobs[path[2].Key()].Tasks[path[4].Index()]
+func mayBeWrapped(b *bundle.Bundle, path *structpath.PathNode) bool {
+	index, _ := path.AsSlice()[4].Index()
+	task := b.Config.Resources.Jobs[path.KeyAt(2)].Tasks[index]
 	return trampoline.WrapsTask(task) || (task.PythonWheelTask != nil && libraries.IsTaskWithLocalLibraries(task))
 }

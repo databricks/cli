@@ -167,3 +167,32 @@ func TestAnnotationsFileDetachedEntries(t *testing.T) {
 		"github.com/databricks/cli/no/such.Type: field",
 	}, detached)
 }
+
+func TestAnnotationsFileEmpty(t *testing.T) {
+	g, err := newTypeGraph(reflect.TypeFor[tgRoot]())
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "annotations.yml")
+	require.NoError(t, os.WriteFile(path, []byte("# no annotations yet\n"), 0o644))
+
+	data, unknown, err := loadAnnotationsFile(path, g)
+	require.NoError(t, err)
+	assert.Empty(t, data)
+	assert.Empty(t, unknown)
+}
+
+func TestAnnotationsFileRejectsADuplicateKey(t *testing.T) {
+	g, err := newTypeGraph(reflect.TypeFor[tgRoot]())
+	require.NoError(t, err)
+
+	path := filepath.Join(t.TempDir(), "annotations.yml")
+	require.NoError(t, os.WriteFile(path, []byte(`first:
+  "description": |-
+    One.
+  "description": |-
+    Two.
+`), 0o644))
+
+	_, _, err = loadAnnotationsFile(path, g)
+	require.Error(t, err)
+	assert.Equal(t, path+`:4:3: duplicate key "description" (first defined at line 2, column 3)`, err.Error())
+}

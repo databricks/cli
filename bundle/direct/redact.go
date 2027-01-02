@@ -9,8 +9,6 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
@@ -239,12 +237,12 @@ func restoreSensitiveFields(adapter *dresources.Adapter, resourceKey string, pla
 // longer in the config. Such a reference is refused anyway, but the missing resource is what a new
 // plan addresses, so it is the error to act on.
 func checkSensitiveRefTargets(root *config.Root, resourceKey string, path *structpath.PathNode, ref string) error {
-	r, ok := dynvar.NewRef(dyn.V(ref))
+	r, ok := structvar.NewRef(ref)
 	if !ok {
 		return nil
 	}
 	for _, target := range r.References() {
-		p, err := dyn.NewPathFromString(target)
+		p, err := structpath.ParsePath(target)
 		if err != nil {
 			continue
 		}

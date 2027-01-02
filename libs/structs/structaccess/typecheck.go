@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"reflect"
 
+	"github.com/databricks/cli/libs/structs/structinfo"
+
 	"github.com/databricks/cli/libs/structs/structpath"
-	"github.com/databricks/cli/libs/structs/structtag"
 )
 
 // ValidateByString reports whether the given path string is valid for the provided type.
@@ -129,7 +130,7 @@ func resolveNodeSliceType(t reflect.Type, nodes []*structpath.PatternNode) (refl
 
 		switch cur.Kind() {
 		case reflect.Struct:
-			sf, _, ok := FindStructFieldByKeyType(cur, key)
+			sf, ok := FindStructFieldByKeyType(cur, key)
 			if !ok {
 				return nil, fmt.Errorf("%s: field %q not found in %s", node.String(), key, cur.String())
 			}
@@ -148,115 +149,16 @@ func resolveNodeSliceType(t reflect.Type, nodes []*structpath.PatternNode) (refl
 	return cur, nil
 }
 
-// FindStructFieldByKeyType searches exported fields of struct type t for a field matching key.
-// It matches json tag name (when present and not "-") only.
-// It also searches embedded anonymous structs (pointer or value) recursively.
-// Returns the StructField, the declaring owner type, and whether it was found.
-func FindStructFieldByKeyType(t reflect.Type, key string) (reflect.StructField, reflect.Type, bool) {
+// FindStructFieldByKeyType returns the field of struct type t with the JSON name key, also
+// in the structs t embeds (see [structinfo.StructOf]). Internal and read-only fields and the
+// EmbeddedSlice field are not found.
+func FindStructFieldByKeyType(t reflect.Type, key string) (reflect.StructField, bool) {
 	if t.Kind() != reflect.Struct {
-		return reflect.StructField{}, reflect.TypeOf(nil), false
+		return reflect.StructField{}, false
 	}
-
-	// First pass: direct fields
-	if sf, ok := findDirectFieldByKeyType(t, key); ok {
-		return sf, t, true
+	f := accessibleField(structinfo.StructOf(t), key)
+	if f == nil {
+		return reflect.StructField{}, false
 	}
-
-	// Second pass: search embedded anonymous structs breadth-first, mirroring findStructFieldByKey
-	// (get.go) so a path validates against the same field Get and Set resolve it to, which is
-	// the one encoding/json serializes: the shallower of two same-named fields.
-	// See findStructFieldMetaByKey: seen visits each embedded type once, so a cyclic embedding is
-	// not walked forever. Here there is no nil pointer to end the walk, so the guard is load-bearing.
-	seen := map[reflect.Type]bool{t: true}
-	level := embeddedStructTypes(t)
-	for _, ft := range level {
-		seen[ft] = true
-	}
-	for len(level) > 0 {
-		var next []reflect.Type
-		for _, ft := range level {
-			if sf, ok := findDirectFieldByKeyType(ft, key); ok {
-				return sf, ft, true
-			}
-			for _, deeper := range embeddedStructTypes(ft) {
-				if seen[deeper] {
-					continue
-				}
-				seen[deeper] = true
-				next = append(next, deeper)
-			}
-		}
-		level = next
-	}
-
-	return reflect.StructField{}, reflect.TypeOf(nil), false
-}
-
-// findDirectFieldByKeyType matches key against the struct's own fields, by json tag name.
-func findDirectFieldByKeyType(t reflect.Type, key string) (reflect.StructField, bool) {
-	for sf := range t.Fields() {
-		if sf.PkgPath != "" { // unexported
-			continue
-		}
-		if IsSkippedField(sf) || sf.Name == EmbeddedSliceFieldName {
-			continue
-		}
-		name := structtag.JSONTag(sf.Tag.Get("json")).Name()
-		if name != key {
-			continue
-		}
-		// Skip fields marked as internal/readonly
-		btag := structtag.BundleTag(sf.Tag.Get("bundle"))
-		if btag.Internal() || btag.ReadOnly() {
-			continue
-		}
-		return sf, true
-	}
-	return reflect.StructField{}, false
-}
-
-// IsSkippedField reports whether encoding/json omits the field entirely. Only
-// the exact tag `json:"-"` does that: `json:"-,"` and `json:"-,omitempty"`
-// name the field "-", which is a distinction structtag's parsed name cannot
-// carry (it reports "-" for both).
-func IsSkippedField(sf reflect.StructField) bool {
-	return sf.Tag.Get("json") == "-"
-}
-
-// embeddedStructTypes returns the anonymous struct fields of t, dereferenced.
-func embeddedStructTypes(t reflect.Type) []reflect.Type {
-	var out []reflect.Type
-	for sf := range t.Fields() {
-		if !sf.Anonymous {
-			continue
-		}
-		ft := sf.Type
-		for ft.Kind() == reflect.Pointer {
-			ft = ft.Elem()
-		}
-		if ft.Kind() == reflect.Struct {
-			out = append(out, ft)
-		}
-	}
-	return out
-}
-
-// IsFlattenedEmbed reports whether the field is an embed encoding/json flattens into the
-// outer object. An anonymous field that carries a json *name* is a named field instead: it
-// serializes as a nested object under that name. The name is what matters, not the presence
-// of a tag: `json:",omitempty"` leaves the name empty, so such a field is still flattened.
-func IsFlattenedEmbed(sf reflect.StructField) bool {
-	if !sf.Anonymous {
-		return false
-	}
-	if structtag.JSONTag(sf.Tag.Get("json")).Name() != "" {
-		return false
-	}
-	// Only an anonymous *struct* is promoted. An embedded scalar, slice or interface
-	// is a member named after its type, not a flattened embed.
-	ft := sf.Type
-	for ft.Kind() == reflect.Pointer {
-		ft = ft.Elem()
-	}
-	return ft.Kind() == reflect.Struct
+	return t.FieldByIndex(f.Index), true
 }

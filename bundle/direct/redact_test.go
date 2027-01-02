@@ -14,7 +14,6 @@ import (
 	"github.com/databricks/cli/bundle/deployplan/plantext"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/stretchr/testify/assert"
@@ -30,13 +29,6 @@ func secretAdapter(t *testing.T) *dresources.Adapter {
 	adapter, ok := adapters["secrets"]
 	require.True(t, ok)
 	return adapter
-}
-
-// syncedRoot gives a Go-literal config the dynamic value that a loaded bundle has, which GetResourceConfig reads.
-func syncedRoot(t *testing.T, root *config.Root) *config.Root {
-	t.Helper()
-	require.NoError(t, root.Mutate(func(v dyn.Value) (dyn.Value, error) { return v, nil }))
-	return root
 }
 
 // TestRedactPlanEntryRedactsNewStateAndChanges checks that the literal is absent from the new_state
@@ -96,7 +88,7 @@ func secretRoot(t *testing.T, value string, withCatalog bool, variables map[stri
 			"c": {CreateCatalog: catalog.CreateCatalog{Name: "c"}},
 		}
 	}
-	return syncedRoot(t, root)
+	return root
 }
 
 // Secrets currently override value changes before state-only classification. Construct one to
@@ -335,12 +327,12 @@ func TestCheckSensitivePlanValues(t *testing.T) {
 // TestCheckSensitivePlanValuesOneErrorPerResource checks that each resource with a missing value gets its
 // own error, and that a resource missing from the config is reported once.
 func TestCheckSensitivePlanValuesOneErrorPerResource(t *testing.T) {
-	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+	root := &config.Root{Resources: config.Resources{
 		Secrets: map[string]*resources.Secret{
 			"a": {Secret: catalog.Secret{Name: "a"}},
 			"b": {Secret: catalog.Secret{Name: "b"}},
 		},
-	}})
+	}}
 	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
 		"resources.secrets.a":    {NewState: &structvar.StructVarJSON{Value: []byte(`{"name":"a","value":"[redacted]"}`)}},
 		"resources.secrets.b":    {NewState: &structvar.StructVarJSON{Value: []byte(`{"name":"b","value":"[redacted]"}`)}},
@@ -402,11 +394,11 @@ func TestResolveReferencesAfterApplyKeepsRedactedEntry(t *testing.T) {
 // TestCheckSensitivePlanValuesRefusesBuildOutput checks that a build output in a sensitive field of a planned
 // resource is refused before any upload. deploy --plan does not run the build, so the value cannot be resolved there.
 func TestCheckSensitivePlanValuesRefusesBuildOutput(t *testing.T) {
-	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+	root := &config.Root{Resources: config.Resources{
 		Secrets: map[string]*resources.Secret{
 			"s": {Secret: catalog.Secret{Name: "s", Value: "${artifacts.test_artifact.build}"}},
 		},
-	}})
+	}}
 	plan := deployplan.NewPlanDirect()
 	plan.Plan["resources.secrets.s"] = &deployplan.PlanEntry{
 		NewState: &structvar.StructVarJSON{Value: []byte(`{"name":"s","value":"[redacted]"}`)},
@@ -421,12 +413,12 @@ func TestCheckSensitivePlanValuesRefusesBuildOutput(t *testing.T) {
 // checked: it has no new_state, so nothing in it is restored or read, and a reference one of its
 // fields holds is never refused.
 func TestCheckSensitivePlanValuesSkipsUnchangedEntries(t *testing.T) {
-	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+	root := &config.Root{Resources: config.Resources{
 		Secrets: map[string]*resources.Secret{
 			"c": {Secret: catalog.Secret{Name: "c", Value: "literal"}},
 			"u": {Secret: catalog.Secret{Name: "u", Value: "literal", Comment: "${resources.secrets.c.value}"}},
 		},
-	}})
+	}}
 	plan := deployplan.NewPlanDirect()
 	plan.Plan["resources.secrets.c"] = &deployplan.PlanEntry{Action: deployplan.Skip}
 	plan.Plan["resources.secrets.u"] = &deployplan.PlanEntry{Action: deployplan.Skip}
@@ -437,12 +429,12 @@ func TestCheckSensitivePlanValuesSkipsUnchangedEntries(t *testing.T) {
 // TestRestoreReportsBadPlanValuesPerResource checks that a new_state or remote_state a helper cannot
 // load is reported once per resource, so one bad value does not hide another.
 func TestRestoreReportsBadPlanValuesPerResource(t *testing.T) {
-	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+	root := &config.Root{Resources: config.Resources{
 		Jobs: map[string]*resources.Job{
 			"j":  {Name: "j"},
 			"j2": {Name: "j2"},
 		},
-	}})
+	}}
 	plan := deployplan.NewPlanDirect()
 	// timeout_seconds is an int field: a string cannot load, and the remote state of j2 fails the same way.
 	plan.Plan["resources.jobs.j"] = &deployplan.PlanEntry{

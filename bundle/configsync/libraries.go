@@ -8,7 +8,6 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/libraries"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -16,16 +15,36 @@ import (
 
 // LocalLibraryFields returns the library fields that hold a local path. Before the build, or
 // after a failed one, these are all the fields with a local library.
-func LocalLibraryFields(b *bundle.Bundle) []dyn.Path {
-	var paths []dyn.Path
-	for _, pattern := range libraries.FieldPatterns() {
-		_, _ = dyn.MapByPattern(b.Config.Value(), pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-			if holdsLocalLibrary(v) {
-				paths = append(paths, p)
-			}
-			return v, nil
-		})
+func LocalLibraryFields(b *bundle.Bundle) []*structpath.PathNode {
+	var paths []*structpath.PathNode
+	r := &b.Config.Resources
+	libs := func(p *structpath.PathNode, libs *[]compute.Library) bool {
+		if slices.ContainsFunc(*libs, func(l compute.Library) bool {
+			return libraries.IsLibraryLocal(l.Whl) || libraries.IsLibraryLocal(l.Jar)
+		}) {
+			paths = append(paths, p)
+		}
+		return true
 	}
+	deps := func(p *structpath.PathNode, deps *[]string) bool {
+		if slices.ContainsFunc(*deps, libraries.IsEnvironmentDependencyLocal) {
+			paths = append(paths, p)
+		}
+		return true
+	}
+	value := func(p *structpath.PathNode, s *string) bool {
+		if libraries.IsLibraryLocal(*s) {
+			paths = append(paths, p)
+		}
+		return true
+	}
+	r.IterateTaskLibraries(false, libs)
+	r.IterateTaskLibraries(true, libs)
+	r.IterateAiRuntimeCodeSources(false, value)
+	r.IterateAiRuntimeCodeSources(true, value)
+	r.IterateJobEnvironmentDependencies(deps)
+	r.IteratePipelineEnvironmentDependencies(deps)
+	r.IterateClusterLibraries(libs)
 	return paths
 }
 
@@ -43,7 +62,7 @@ func LocalLibraryFields(b *bundle.Bundle) []dyn.Path {
 // the deployed element, such as a task's libraries once their number changes, would write the
 // deployed path too, whether or not the build gave the library a new one, so it is marked for
 // ResolveChanges to leave unapplied.
-func DropRebuiltLibraries(b *bundle.Bundle, plan *deployplan.Plan, changes Changes, fields []dyn.Path) {
+func DropRebuiltLibraries(b *bundle.Bundle, plan *deployplan.Plan, changes Changes, fields []*structpath.PathNode) {
 	for resourceKey, resourceChanges := range changes {
 		resourcePath := resourceKeyPath(resourceKey).String()
 		planChanges := plan.Plan[resourceKey].Changes
@@ -100,7 +119,7 @@ func DropRebuiltLibraries(b *bundle.Bundle, plan *deployplan.Plan, changes Chang
 // full path with merged indices (see resolveSelectors). In a keyed list such as a cluster's
 // libraries, it also returns the list and the key of the element path selects; in a list compared
 // by position, the key is empty.
-func editScope(fields []dyn.Path, resolved *structpath.PatternNode, path *structpath.PathNode, operation OperationType) (*structpath.PathNode, string, bool) {
+func editScope(fields []*structpath.PathNode, resolved *structpath.PatternNode, path *structpath.PathNode, operation OperationType) (*structpath.PathNode, string, bool) {
 	nodes := path.AsSlice()
 	resourceDepth := resolved.Len() - len(nodes)
 	for i, field := range fields {
@@ -108,7 +127,7 @@ func editScope(fields []dyn.Path, resolved *structpath.PatternNode, path *struct
 			continue
 		}
 		// The component of path that selects an element of the field, if path reaches one.
-		element := len(field) - resourceDepth
+		element := field.Len() - resourceDepth
 		if element < len(nodes) {
 			if key, _, keyed := nodes[element].KeyValue(); keyed {
 				return path.Prefix(element), key, true
@@ -202,19 +221,4 @@ func inUploadDirectory(p string) bool {
 // isSet reports whether v holds a value, not nil or a nil pointer.
 func isSet(v any) bool {
 	return indirect(reflect.ValueOf(v)).IsValid()
-}
-
-func holdsLocalLibrary(v dyn.Value) bool {
-	isLocal := func(v dyn.Value) bool {
-		s, ok := v.AsString()
-		return ok && libraries.IsLibraryLocal(s)
-	}
-	isDepLocal := func(v dyn.Value) bool {
-		s, ok := v.AsString()
-		return ok && libraries.IsEnvironmentDependencyLocal(s)
-	}
-	seq, _ := v.AsSequence()
-	return isLocal(v) || slices.ContainsFunc(seq, func(lib dyn.Value) bool {
-		return isDepLocal(lib) || isLocal(lib.Get("whl")) || isLocal(lib.Get("jar"))
-	})
 }

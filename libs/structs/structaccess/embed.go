@@ -3,13 +3,9 @@ package structaccess
 import (
 	"reflect"
 	"sync"
-)
 
-// EmbeddedSliceFieldName is the Go field name that signals struct walkers to treat
-// the field as transparent — its contents appear directly at the parent path level
-// without adding the field name to the path. Only supported on slice fields with
-// one EmbeddedSlice field per struct.
-const EmbeddedSliceFieldName = "EmbeddedSlice"
+	"github.com/databricks/cli/libs/structs/structinfo"
+)
 
 // embedFieldCache maps a struct reflect.Type to the index of its EmbeddedSlice
 // field, or -1 if absent. Populated lazily by embedFieldIndex.
@@ -33,7 +29,7 @@ func embedFieldIndex(t reflect.Type) int {
 		if sf.PkgPath != "" {
 			continue
 		}
-		if sf.Name == EmbeddedSliceFieldName {
+		if sf.Name == structinfo.EmbeddedSliceFieldName {
 			idx = i
 			break
 		}

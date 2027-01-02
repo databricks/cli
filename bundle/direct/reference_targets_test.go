@@ -7,7 +7,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dstate"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -139,7 +139,7 @@ resources:
 	var got []string
 	for _, f := range found {
 		got = append(got, f.Path.String())
-		assert.NotEmpty(t, f.Value.Locations(), f.Path.String())
+		assert.NotEmpty(t, f.Locations, f.Path.String())
 	}
 	assert.Equal(t, []string{
 		"resources.secret_scopes.s.permissions[0].user_name",
@@ -150,9 +150,9 @@ resources:
 
 func TestComparePaths(t *testing.T) {
 	paths := []string{"a.tasks[10].x", "a.tasks[2].x", "a.name", "a.tasks[2]"}
-	parsed := make([]dyn.Path, len(paths))
+	parsed := make([]*structpath.PathNode, len(paths))
 	for i, p := range paths {
-		parsed[i] = dyn.MustPathFromString(p)
+		parsed[i] = structpath.MustParsePath(p)
 	}
 	slices.SortFunc(parsed, comparePaths)
 	var got []string
@@ -160,4 +160,22 @@ func TestComparePaths(t *testing.T) {
 		got = append(got, p.String())
 	}
 	assert.Equal(t, []string{"a.name", "a.tasks[2]", "a.tasks[2].x", "a.tasks[10].x"}, got)
+}
+
+// A target is read by its node key, so a key with a space is found when it is in the
+// config and reported when it is not.
+func TestCheckReferenceTargetsReadsSpacedKeys(t *testing.T) {
+	plan := deployplan.NewPlanDirect()
+	plan.Plan["resources.jobs.live"] = &deployplan.PlanEntry{
+		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.my job", Label: "${resources.jobs.my job.name}"}},
+	}
+	err := checkReferenceTargets(&config.Root{}, plan)
+	assert.ErrorContains(t, err, "refers to resources.jobs.my job, which is not defined in the bundle configuration")
+
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`resources:
+  jobs:
+    "my job": {name: "x"}
+`))
+	require.NoError(t, diags.Error())
+	assert.NoError(t, checkReferenceTargets(root, plan))
 }

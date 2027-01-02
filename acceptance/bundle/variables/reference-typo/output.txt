@@ -122,3 +122,16 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/reference-typo-volume-missing-resources/default
 
 Found 2 errors
+
+=== ${var} and ${var[0]} name no variable: no suggestion
+
+>>> withdir var-without-name musterr [CLI] bundle validate
+Error: reference does not exist: ${var[0]}
+
+Name: var-without-name
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/var-without-name/default
+
+Found 1 error

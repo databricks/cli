@@ -1,0 +1,10 @@
+bundle:
+  name: current-user-no-emails
+
+resources:
+  jobs:
+    j:
+      name: j
+      email_notifications:
+        on_failure:
+          - ${workspace.current_user.emails[0].value}

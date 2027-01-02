@@ -9,7 +9,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,7 +26,7 @@ func TestCheckSameNameUploadsTreatsASymlinkAsTheSameFile(t *testing.T) {
 	require.NoError(t, os.Symlink("a", filepath.Join(root, "link")))
 
 	lib := func(path string) []LocationToUpdate {
-		return []LocationToUpdate{{configPath: dyn.MustPathFromString(path)}}
+		return []LocationToUpdate{{configPath: structpath.MustParsePath(path)}}
 	}
 	b := &bundle.Bundle{SyncRootPath: root}
 
@@ -60,7 +60,7 @@ func TestCheckSameNameUploadsComparesTheSourcesOfPatchedWheels(t *testing.T) {
 	}
 	task := func(i int) LocationToUpdate {
 		return LocationToUpdate{
-			configPath: dyn.MustPathFromString(fmt.Sprintf("resources.jobs.job.tasks[%d].libraries[0].whl", i)),
+			configPath: structpath.MustParsePath(fmt.Sprintf("resources.jobs.job.tasks[%d].libraries[0].whl", i)),
 			location:   diag.Location{File: "databricks.yml", Line: 10 + i, Column: 15},
 		}
 	}
@@ -92,11 +92,11 @@ func TestCheckSameNameUploadsSkipsMissingLocations(t *testing.T) {
 	bndl := &bundle.Bundle{SyncRootPath: root}
 	diags := checkSameNameUploads(bndl, map[string][]LocationToUpdate{
 		filepath.Join(root, "a", "code.tgz"): {{
-			configPath: dyn.MustPathFromString("resources.jobs.job.tasks[0].ai_runtime_task.code_source_path"),
+			configPath: structpath.MustParsePath("resources.jobs.job.tasks[0].ai_runtime_task.code_source_path"),
 			location:   diag.Location{File: "databricks.yml", Line: 10, Column: 31},
 		}},
 		// A glob match in an artifact's files has no location.
-		filepath.Join(root, "b", "code.tgz"): {{configPath: dyn.MustPathFromString("artifacts.code.files[0].remote_path")}},
+		filepath.Join(root, "b", "code.tgz"): {{configPath: structpath.MustParsePath("artifacts.code.files[0].remote_path")}},
 		// A saved plan has no references for its files.
 		filepath.Join(root, "c", "code.tgz"): nil,
 	}, nil)

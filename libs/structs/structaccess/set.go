@@ -8,8 +8,9 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/databricks/cli/libs/structs/structinfo"
+
 	"github.com/databricks/cli/libs/structs/structpath"
-	"github.com/databricks/cli/libs/structs/structtag"
 )
 
 // Set sets the value at the given path inside the target object.
@@ -131,14 +132,14 @@ func setFieldOrMapValue(parentVal reflect.Value, key string, valueVal reflect.Va
 
 // setStructField sets a field in a struct and handles ForceSendFields
 func setStructField(parentVal reflect.Value, fieldName string, valueVal reflect.Value) error {
-	fv, sf, owner, ok := findStructFieldByKey(parentVal, fieldName)
+	fv, f, fsf, ok := structField(parentVal, fieldName)
 	if !ok {
 		return fmt.Errorf("field %q not found in %s", fieldName, parentVal.Type())
 	}
 
 	// Check if field is settable
 	if !fv.CanSet() {
-		return fmt.Errorf("field %q cannot be set", sf.Name)
+		return fmt.Errorf("field %q cannot be set", f.GolangName)
 	}
 
 	// Assign first: a value that cannot be converted must leave the struct exactly as it was.
@@ -156,9 +157,9 @@ func setStructField(parentVal reflect.Value, fieldName string, valueVal reflect.
 	if !valueVal.IsValid() {
 		// Setting nil: the field is being made absent, which convertValue renders as the zero
 		// value. Pass the invalid value through so it is removed from ForceSendFields.
-		return updateForceSendFields(owner, sf.Name, valueVal, sf)
+		return updateForceSendFields(fsf, f, valueVal)
 	}
-	return updateForceSendFields(owner, sf.Name, converted, sf)
+	return updateForceSendFields(fsf, f, converted)
 }
 
 // setMapValue sets a value in a map
@@ -232,7 +233,7 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 		}
 	}
 
-	// strconv's and convertNumeric's errors include the input. A string may be sensitive, so its
+	// strconv's and ConvertNumeric's errors include the input. A string may be sensitive, so its
 	// conversion failures are reported without it.
 	if valueType.Kind() == reflect.String {
 		str := valueVal.String()
@@ -242,7 +243,7 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 			if err != nil {
 				return reflect.Value{}, fmt.Errorf("cannot parse value as %s: %w", targetType.Kind(), errors.Unwrap(err))
 			}
-			converted, err := convertNumeric(reflect.ValueOf(val), targetType)
+			converted, err := ConvertNumeric(reflect.ValueOf(val), targetType)
 			if err != nil {
 				return reflect.Value{}, fmt.Errorf("value overflows %s", targetType.Kind())
 			}
@@ -252,7 +253,7 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 			if err != nil {
 				return reflect.Value{}, fmt.Errorf("cannot parse value as %s: %w", targetType.Kind(), errors.Unwrap(err))
 			}
-			converted, err := convertNumeric(reflect.ValueOf(val), targetType)
+			converted, err := ConvertNumeric(reflect.ValueOf(val), targetType)
 			if err != nil {
 				return reflect.Value{}, fmt.Errorf("value overflows %s", targetType.Kind())
 			}
@@ -280,9 +281,9 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 		return valueVal, nil
 	}
 
-	// Conversions to integer kinds must not silently truncate or wrap (see convertNumeric).
+	// Conversions to integer kinds must not silently truncate or wrap (see ConvertNumeric).
 	if isNumericKind(valueType.Kind()) && isNumericKind(targetType.Kind()) {
-		return convertNumeric(valueVal, targetType)
+		return ConvertNumeric(valueVal, targetType)
 	}
 
 	// Convertibility check (handles typedefed types)
@@ -300,7 +301,7 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 			return ptr, nil
 		}
 		if isNumericKind(valueType.Kind()) && isNumericKind(elemType.Kind()) {
-			converted, err := convertNumeric(valueVal, elemType)
+			converted, err := ConvertNumeric(valueVal, elemType)
 			if err != nil {
 				return reflect.Value{}, err
 			}
@@ -335,15 +336,13 @@ func isNumericKind(k reflect.Kind) bool {
 	}
 }
 
-// convertNumeric converts between numeric kinds. A conversion to an integer kind fails when
+// ConvertNumeric converts between numeric kinds. A conversion to an integer kind fails when
 // the value is not an integer or does not fit, instead of truncating or wrapping it: both
 // deploy a different number than the one referenced. A conversion to a float kind is allowed
 // even when it rounds: float fields hold values such as prices and fractions, which are
 // rounded to the nearest float when the YAML is parsed anyway, and the result is within one
 // unit in the last place, unlike an integer truncated by up to one unit.
-// libs/dyn/convert's normalizeInt warns about the non-integer case instead; its normalizeFloat
-// also warns about lossy int to float conversions, which are allowed here.
-func convertNumeric(valueVal reflect.Value, targetType reflect.Type) (reflect.Value, error) {
+func ConvertNumeric(valueVal reflect.Value, targetType reflect.Type) (reflect.Value, error) {
 	dstKind := targetType.Kind()
 	zero := reflect.New(targetType).Elem()
 
@@ -405,7 +404,7 @@ func convertNumeric(valueVal reflect.Value, targetType reflect.Type) (reflect.Va
 // - If setting nil: remove field from ForceSendFields
 // - If setting empty value: add field to ForceSendFields (if not already present)
 // Only applies to fields with omitempty tag
-func updateForceSendFields(owner reflect.Value, fieldName string, valueVal reflect.Value, structField reflect.StructField) error {
+func updateForceSendFields(forceSendFieldsSlice reflect.Value, f *structinfo.StructField, valueVal reflect.Value) error {
 	isSettingNil := !valueVal.IsValid()
 	isSettingEmptyValue := valueVal.IsValid() && isEmptyForOmitEmpty(valueVal)
 
@@ -414,15 +413,12 @@ func updateForceSendFields(owner reflect.Value, fieldName string, valueVal refle
 		return nil
 	}
 
-	// Check if field has omitempty tag - only omitempty fields need ForceSendFields management
-	jsonTag := structtag.JSONTag(structField.Tag.Get("json"))
-	if !jsonTag.OmitEmpty() {
-		// Non-omitempty fields don't need ForceSendFields management
+	// Only omitempty fields need ForceSendFields management.
+	if f.ForceEmpty {
 		return nil
 	}
 
 	// Only the struct that declares the field tracks it.
-	forceSendFieldsSlice := forceSendFields(owner)
 	if !forceSendFieldsSlice.IsValid() {
 		// No ForceSendFields to update
 		return nil
@@ -430,10 +426,10 @@ func updateForceSendFields(owner reflect.Value, fieldName string, valueVal refle
 
 	if isSettingNil {
 		// Remove from ForceSendFields
-		removeFromForceSendFields(forceSendFieldsSlice, fieldName)
+		removeFromForceSendFields(forceSendFieldsSlice, f.GolangName)
 	} else if isSettingEmptyValue {
 		// Add to ForceSendFields if not already present
-		addToForceSendFields(forceSendFieldsSlice, fieldName)
+		addToForceSendFields(forceSendFieldsSlice, f.GolangName)
 	}
 
 	return nil
@@ -450,8 +446,8 @@ func removeFromForceSendFields(forceSendFieldsSlice reflect.Value, fieldName str
 		return // Field not found, nothing to remove
 	}
 
-	// Remove the field using slices.Delete
-	newFields := slices.Delete(fields, index, index+1)
+	// Remove it from a copy: a copy of the struct shares the backing array.
+	newFields := slices.Delete(slices.Clone(fields), index, index+1)
 	forceSendFieldsSlice.Set(reflect.ValueOf(newFields))
 }
 

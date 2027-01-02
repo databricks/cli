@@ -4,8 +4,6 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -34,35 +32,24 @@ func TestGetMaxLevel(t *testing.T) {
 	assert.Equal(t, "UNKNOWN_B", resources.GetMaxLevel("UNKNOWN_B", "UNKNOWN_A"))
 }
 
-func TestFixPermissionsZeroOpsAgentKeepsDeployerAccess(t *testing.T) {
-	const user = "deployer@example.com"
-	path := dyn.NewPath(dyn.Key("resources"), dyn.Key("zero_ops_agents"), dyn.Key("agent"), dyn.Key("permissions"))
-	permissions := dyn.V([]dyn.Value{
-		dyn.V(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE_INSIGHTS"), "user_name": dyn.V(user)}),
-	})
+func TestProcessPermissionsKeepsDeclaredEntries(t *testing.T) {
+	viewer := permission{level: "CAN_VIEW", userName: "viewer@example.com"}
+	lower := permission{level: "CAN_VIEW", groupName: "users"}
+	higher := permission{level: "CAN_MANAGE", groupName: "users"}
 
-	var diags diag.Diagnostics
-	result, err := processPermissions(user, &diags)(path, permissions)
-	require.NoError(t, err)
-	require.Empty(t, diags)
-	assert.Equal(t, []any{map[string]any{"level": "CAN_MANAGE", "user_name": user}}, result.AsAny())
+	result, sources := processPermissions("me@example.com", "jobs", []permission{viewer, lower, higher})
+
+	assert.Equal(t, []permission{viewer, higher, {level: isOwner, userName: "me@example.com"}}, result)
+	// The kept entries come from inputs 0 and 2; the added owner is new.
+	assert.Equal(t, []int{0, 2, -1}, sources)
 }
 
-func TestUseMaximumLevelKeepsDeclaredEntries(t *testing.T) {
-	viewerLoc := []diag.Location{{File: "databricks.yml", Line: 10}}
-	managerLoc := []diag.Location{{File: "databricks.yml", Line: 14}}
-	viewer := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), "user_name": dyn.V("viewer@example.com")}, viewerLoc)
-	lower := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), "group_name": dyn.V("users")}, viewerLoc)
-	higher := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), "group_name": dyn.V("users")}, managerLoc)
-
-	result, diags := useMaximumLevel(dyn.NewPath(), dyn.V([]dyn.Value{viewer, lower, higher}))
-	require.Empty(t, diags)
-
-	permissions := result.MustSequence()
-	require.Len(t, permissions, 2)
-	assert.Equal(t, viewerLoc, permissions[0].Locations())
-	assert.Equal(t, managerLoc, permissions[1].Locations())
-	assert.Equal(t, "CAN_MANAGE", permissions[1].Get("level").MustString())
+func TestFixPermissionsZeroOpsAgentKeepsDeployerAccess(t *testing.T) {
+	const user = "deployer@example.com"
+	processed, _ := processPermissions(user, "zero_ops_agents", []permission{
+		{level: "CAN_MANAGE_INSIGHTS", userName: user},
+	})
+	assert.Equal(t, []permission{{level: "CAN_MANAGE", userName: user}}, processed)
 }
 
 func TestUseMaximumLevelMergesServicePrincipalUserName(t *testing.T) {
@@ -88,27 +75,27 @@ func TestUseMaximumLevelMergesServicePrincipalUserName(t *testing.T) {
 			tie:       true,
 		},
 	}
+	entry := func(key, level string) permission {
+		if key == "user_name" {
+			return permission{level: level, userName: principal}
+		}
+		return permission{level: level, servicePrincipalName: principal}
+	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			firstLevel := "CAN_VIEW"
 			if tc.tie {
 				firstLevel = "CAN_MANAGE"
 			}
-			firstLoc := []diag.Location{{File: "first.yml", Line: 1}}
-			secondLoc := []diag.Location{{File: "second.yml", Line: 2}}
-			first := dyn.NewValue(map[string]dyn.Value{"level": dyn.V(firstLevel), tc.firstKey: dyn.V(principal)}, firstLoc)
-			second := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), tc.secondKey: dyn.V(principal)}, secondLoc)
-			result, diags := useMaximumLevel(dyn.NewPath(), dyn.V([]dyn.Value{first, second}))
-			require.Empty(t, diags)
-			permissions := result.MustSequence()
-			require.Len(t, permissions, 1)
-			assert.Equal(t, "CAN_MANAGE", permissions[0].Get("level").MustString())
+			input := []permission{entry(tc.firstKey, firstLevel), entry(tc.secondKey, "CAN_MANAGE")}
+			result, sources := useMaximumLevel(input)
+			require.Len(t, result, 1)
 			if tc.tie {
-				assert.Equal(t, principal, permissions[0].Get(tc.firstKey).MustString())
-				assert.Equal(t, firstLoc, permissions[0].Locations())
+				assert.Equal(t, entry(tc.firstKey, "CAN_MANAGE"), result[0])
+				assert.Equal(t, []int{0}, sources)
 			} else {
-				assert.Equal(t, principal, permissions[0].Get(tc.secondKey).MustString())
-				assert.Equal(t, secondLoc, permissions[0].Locations())
+				assert.Equal(t, entry(tc.secondKey, "CAN_MANAGE"), result[0])
+				assert.Equal(t, []int{1}, sources)
 			}
 		})
 	}

@@ -9,7 +9,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/dagrun"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 // DetectDependencyCycle reports a cycle in the dependencies between the resources of plan, an
@@ -55,7 +55,7 @@ func DetectDependencyCycle(plan *deployplan.Plan) *dagrun.CycleError {
 func PlanOffline(ctx context.Context, configRoot *config.Root, db *dstate.Database) *deployplan.Plan {
 	// makePlan reads each resource back by its key's string form and panics on a key that does
 	// not survive it; leave such configs to the plan.
-	if hasKeyNotReadableByString(configRoot.Value()) {
+	if hasKeyNotReadableByString(configRoot) {
 		return nil
 	}
 
@@ -78,15 +78,15 @@ func PlanOffline(ctx context.Context, configRoot *config.Root, db *dstate.Databa
 
 // hasKeyNotReadableByString reports whether a resource key changes when its path goes through
 // its string form, as a key with a dot does.
-func hasKeyNotReadableByString(root dyn.Value) bool {
+func hasKeyNotReadableByString(root *config.Root) bool {
 	found := false
-	pattern := dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey())
-	_, _ = dyn.MapByPattern(root, pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-		parsed, err := dyn.NewPathFromString(p.String())
-		if err != nil || !parsed.Equal(p) {
+	root.Resources.IterateAllResources(func(typ, name string, _ config.ConfigResource) bool {
+		parsed, err := structpath.ParseKey(structpath.NewPath(nil, "resources", typ, name).KeyString())
+		if err != nil || parsed.Len() != 3 || parsed.KeyAt(1) != typ || parsed.KeyAt(2) != name {
 			found = true
+			return false
 		}
-		return v, nil
+		return true
 	})
 	return found
 }

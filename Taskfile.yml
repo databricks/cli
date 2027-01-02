@@ -281,11 +281,6 @@ tasks:
     cmds:
       - 'uv run -p ">=3.11" --no-project python tools/validate_codeowners.py'
 
-  check-dyn-allowlist:
-    desc: Check that the no-libs-dyn list in .golangci.yaml matches the packages that import libs/dyn
-    cmds:
-      - 'uv run -p ">=3.11" --no-project python tools/validate_dyn_allowlist.py'
-
   check-progress:
     desc: Check that each dresources.Progress call passes its resource's state type
     cmds:
@@ -336,7 +331,7 @@ tasks:
       - "! git grep -lF databricks.com -- '*uv.lock' '*.py.lock'"
 
   checks:
-    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, libs/dyn allowlist, Progress state types, waits in resources, lockfiles)
+    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, Progress state types, waits in resources, lockfiles)
     # Sequential: `tidy` rewrites go.mod/go.sum and any future tidy work
     # touching more paths should not race with the whitespace scanner.
     cmds:
@@ -345,7 +340,6 @@ tasks:
       - task: deadcode
       - task: check-changelog
       - task: check-codeowners
-      - task: check-dyn-allowlist
       - task: check-progress
       - task: check-waits
       - task: check-lockfiles
@@ -1181,7 +1175,7 @@ tasks:
       - "go run ./bundle/internal/schema ./bundle/internal/schema ./bundle/schema/jsonschema.json .codegen/cli.json"
 
   generate-validation:
-    desc: Generate enum and required field validation code
+    desc: Generate the walker of the resource defaults and the resource iterators
     sources:
       - "**/*.go"
       - exclude: "**/*_test.go"
@@ -1189,9 +1183,9 @@ tasks:
       - go.sum
       - "{{.EMBED_SOURCES}}"
     generates:
-      - bundle/internal/validation/generated/**/*.go
+      - bundle/config/resources_iterate.go
     cmds:
-      - "sh -c 'go run ./bundle/internal/validation/. && gofmt -w -s ./bundle/internal/validation/generated'"
+      - "go run ./bundle/internal/validation/."
 
   generate-direct:
     desc: Generate direct engine config (apitypes + resources)

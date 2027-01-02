@@ -11,9 +11,9 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // checkReferenceTargets reports references to resources that are not defined in the config.
@@ -71,11 +71,11 @@ func findReferenceTargetErrors(configRoot *config.Root, plan *deployplan.Plan) (
 				if dep.Node == "" {
 					continue
 				}
-				targetPath, err := dyn.NewPathFromString(dep.Node)
+				targetPath, err := structpath.ParseKey(dep.Node)
 				if err != nil {
 					continue
 				}
-				if v, _ := dyn.GetByPath(configRoot.Value(), targetPath); v.IsValid() {
+				if configRoot.View().Lookup(targetPath).IsValid() {
 					continue
 				}
 				found = append(found, referenceTargetError{
@@ -108,10 +108,11 @@ type MissingReferenceTarget struct {
 	// Target is the resource the reference names, e.g. "resources.catalogs.bar".
 	Target string
 
-	// Value is the config value that holds the reference, and Path its path in the config. They
-	// are empty for a reference the config does not hold, such as lifecycle.depends_on.
-	Value dyn.Value
-	Path  dyn.Path
+	// Path is the path in the config of the value that holds the reference, and Locations its
+	// locations. They are empty for a reference the config does not hold, such as
+	// lifecycle.depends_on.
+	Path      *structpath.PathNode
+	Locations []diag.Location
 
 	// ID is set when the reference reads the target's id, and Deleted when the target is planned
 	// for deletion.
@@ -140,8 +141,8 @@ func FindMissingReferenceTargets(configRoot *config.Root, plan *deployplan.Plan)
 		deleted := target != nil && target.Action == deployplan.Delete
 		id := isIDReference(f.Dep.Label)
 		n := len(result)
-		for _, loc := range findReferenceInConfig(configRoot.Value(), f.Node, f.Dep.Label) {
-			result = append(result, MissingReferenceTarget{Node: f.Node, Target: f.Dep.Node, Value: loc.value, Path: loc.path, ID: id, Deleted: deleted, Err: f.Err})
+		for _, path := range findReferenceInConfig(configRoot, f.Node, f.Dep.Label) {
+			result = append(result, MissingReferenceTarget{Node: f.Node, Target: f.Dep.Node, Path: path, Locations: configRoot.GetLocationsOf(path), ID: id, Deleted: deleted, Err: f.Err})
 		}
 		// A reference the config does not hold, such as lifecycle.depends_on.
 		if len(result) == n {
@@ -160,49 +161,54 @@ func FindMissingReferenceTargets(configRoot *config.Root, plan *deployplan.Plan)
 
 // comparePaths orders paths component by component, indexes as numbers, so tasks[2] comes before
 // tasks[10].
-func comparePaths(a, b dyn.Path) int {
-	for i := range min(len(a), len(b)) {
-		if c := strings.Compare(a[i].Key(), b[i].Key()); c != 0 {
+func comparePaths(a, b *structpath.PathNode) int {
+	as, bs := a.AsSlice(), b.AsSlice()
+	for i := range min(len(as), len(bs)) {
+		ak, _ := as[i].StringKey()
+		bk, _ := bs[i].StringKey()
+		if c := strings.Compare(ak, bk); c != 0 {
 			return c
 		}
-		if c := cmp.Compare(a[i].Index(), b[i].Index()); c != 0 {
+		ai, _ := as[i].Index()
+		bi, _ := bs[i].Index()
+		if c := cmp.Compare(ai, bi); c != 0 {
 			return c
 		}
 	}
-	return cmp.Compare(len(a), len(b))
-}
-
-type configReference struct {
-	path  dyn.Path
-	value dyn.Value
+	return cmp.Compare(len(as), len(bs))
 }
 
 // findReferenceInConfig returns the values in the config of node, not in its permissions or grants
 // nodes, that hold label, e.g. "${resources.jobs.a.name}". It finds them by value, so it also finds
 // the references an adapter registers under a state path the config does not have (e.g. a secret
 // scope ACL's principal, from user_name).
-func findReferenceInConfig(root dyn.Value, node, label string) []configReference {
-	path, err := dyn.NewPathFromString(node)
+func findReferenceInConfig(root *config.Root, node, label string) []*structpath.PathNode {
+	path, err := structpath.ParsePath(node)
 	if err != nil {
 		return nil
 	}
-	val, err := dyn.GetByPath(root, path)
-	if err != nil {
+	val := root.View().Lookup(path)
+	if !val.IsValid() {
 		return nil
 	}
 	nodeType := config.GetResourceTypeFromKey(node)
-	var result []configReference
-	_ = dyn.WalkReadOnly(val, func(p dyn.Path, v dyn.Value) error {
-		fullPath := append(slices.Clone(path), p...)
+	var result []*structpath.PathNode
+	_ = structvar.Walk(val, func(p *structpath.PathNode, v structvar.View) error {
+		fullPath := structpath.Join(path, p.AsSlice()...)
 		if config.GetResourceTypeFromKey(fullPath.String()) != nodeType {
 			return nil
 		}
-		ref, ok := dynvar.NewRef(v)
+		// The view shows a reference in a field that is not a string as a string.
+		s, ok := v.AsString()
+		if !ok {
+			return nil
+		}
+		ref, ok := structvar.NewRef(s)
 		if !ok {
 			return nil
 		}
 		if slices.ContainsFunc(ref.References(), func(target string) bool { return "${"+target+"}" == label }) {
-			result = append(result, configReference{path: fullPath, value: v})
+			result = append(result, fullPath)
 		}
 		return nil
 	})

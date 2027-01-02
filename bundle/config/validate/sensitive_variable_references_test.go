@@ -8,9 +8,8 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/config/variable"
-	"github.com/databricks/cli/bundle/internal/bundletest"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
@@ -68,9 +67,7 @@ func TestSensitiveVariableReferences(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			b := sensitiveVariablesBundle()
-			bundletest.Mutate(t, b, func(v dyn.Value) (dyn.Value, error) {
-				return dyn.Set(v, tc.path, dyn.V(tc.value))
-			})
+			require.NoError(t, b.Config.Set(structpath.MustParsePath(tc.path), tc.value))
 
 			diags := SensitiveVariableReferences().Apply(t.Context(), b)
 			if tc.wantPath == "" {
@@ -88,43 +85,27 @@ func TestSensitiveVariableReferences(t *testing.T) {
 
 func TestSensitiveVariableReferencesSkipsTargets(t *testing.T) {
 	b := sensitiveVariablesBundle()
-	bundletest.Mutate(t, b, func(v dyn.Value) (dyn.Value, error) {
-		return dyn.Set(v, "targets", dyn.V(map[string]dyn.Value{
-			"dev": dyn.V(map[string]dyn.Value{
-				"resources": dyn.V(map[string]dyn.Value{
-					"jobs": dyn.V(map[string]dyn.Value{
-						"j": dyn.V(map[string]dyn.Value{"name": dyn.V("${var.secret}")}),
-					}),
-				}),
-			}),
-		}))
-	})
+	b.Config.Targets = map[string]*config.Target{
+		"dev": {Resources: &config.Resources{Jobs: map[string]*resources.Job{
+			"j": {JobSettings: jobs.JobSettings{Name: "${var.secret}"}},
+		}}},
+	}
 
 	assert.Empty(t, SensitiveVariableReferences().Apply(t.Context(), b))
 }
 
 func TestSensitiveVariableReferencesInfersFromSensitiveResourceField(t *testing.T) {
 	b := sensitiveVariablesBundle()
-	bundletest.Mutate(t, b, func(v dyn.Value) (dyn.Value, error) {
-		return dyn.Set(v, "resources.secrets.s.value", dyn.V("${var.plain}"))
-	})
+	require.NoError(t, b.Config.Set(structpath.MustParsePath("resources.secrets.s.value"), "${var.plain}"))
 
 	assert.Empty(t, SensitiveVariableReferences().Apply(t.Context(), b))
 	assert.True(t, config.IsExplicitlyEnabled(b.Config.Variables["plain"].Sensitive))
-	v, err := dyn.GetByPath(b.Config.Value(), dyn.MustPathFromString("variables.plain.sensitive"))
-	require.NoError(t, err)
-	assert.Equal(t, true, v.AsAny())
 }
 
 func TestSensitiveVariableReferencesInferredVariableInNonSensitiveField(t *testing.T) {
 	b := sensitiveVariablesBundle()
-	bundletest.Mutate(t, b, func(v dyn.Value) (dyn.Value, error) {
-		v, err := dyn.Set(v, "resources.secrets.s.value", dyn.V("${var.plain}"))
-		if err != nil {
-			return v, err
-		}
-		return dyn.Set(v, "resources.jobs.j.name", dyn.V("${var.plain}"))
-	})
+	require.NoError(t, b.Config.Set(structpath.MustParsePath("resources.secrets.s.value"), "${var.plain}"))
+	require.NoError(t, b.Config.Set(structpath.MustParsePath("resources.jobs.j.name"), "${var.plain}"))
 
 	diags := SensitiveVariableReferences().Apply(t.Context(), b)
 	require.Len(t, diags, 1)
@@ -135,9 +116,7 @@ func TestSensitiveVariableReferencesInferredVariableInNonSensitiveField(t *testi
 
 func TestSensitiveVariableReferencesIgnoresUndeclaredVariable(t *testing.T) {
 	b := sensitiveVariablesBundle()
-	bundletest.Mutate(t, b, func(v dyn.Value) (dyn.Value, error) {
-		return dyn.Set(v, "resources.secrets.s.value", dyn.V("${var.undeclared}"))
-	})
+	require.NoError(t, b.Config.Set(structpath.MustParsePath("resources.secrets.s.value"), "${var.undeclared}"))
 
 	assert.Empty(t, SensitiveVariableReferences().Apply(t.Context(), b))
 }
@@ -210,16 +189,8 @@ func TestSensitiveResourceFieldReferences(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			b := sensitiveVariablesBundle()
-			bundletest.Mutate(t, b, func(v dyn.Value) (dyn.Value, error) {
-				v, err := dyn.Set(v, "resources.secrets.t", dyn.V(map[string]dyn.Value{
-					"name":  dyn.V("t"),
-					"value": dyn.V("placeholder"),
-				}))
-				if err != nil {
-					return v, err
-				}
-				return dyn.Set(v, tc.path, dyn.V(tc.value))
-			})
+			b.Config.Resources.Secrets["t"] = &resources.Secret{Name: "t", Value: "placeholder"}
+			require.NoError(t, b.Config.Set(structpath.MustParsePath(tc.path), tc.value))
 
 			diags := SensitiveVariableReferences().Apply(t.Context(), b)
 			if tc.wantPath == "" {

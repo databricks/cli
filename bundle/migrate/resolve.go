@@ -7,10 +7,9 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // evaluateTemplate evaluates a template string like "${resources.pipelines.bar.cluster[0].label}"
@@ -20,7 +19,7 @@ import (
 // only after every reference was checked, so an invalid reference later in the template is
 // reported instead.
 func evaluateTemplate(state TFStateAttrs, template string) (result string, pureValue any, hasNull bool, err error) {
-	ref, ok := dynvar.NewRef(dyn.V(template))
+	ref, ok := structvar.NewRef(template)
 	if !ok {
 		return template, nil, false, nil
 	}
@@ -69,14 +68,14 @@ func evaluateTemplate(state TFStateAttrs, template string) (result string, pureV
 		}
 
 		span := ref.Spans[i]
-		out.WriteString(dynvar.Unescape(template[prev:span[0]]))
+		out.WriteString(structvar.Unescape(template[prev:span[0]]))
 		fmt.Fprintf(&out, "%v", value)
 		prev = span[1]
 	}
 	if missingErr != nil {
 		return "", nil, false, missingErr
 	}
-	out.WriteString(dynvar.Unescape(template[prev:]))
+	out.WriteString(structvar.Unescape(template[prev:]))
 	return out.String(), pureValue, hasNull, nil
 }
 
@@ -120,7 +119,7 @@ func ResolveFieldRef(ctx context.Context, state TFStateAttrs, srcGroup, srcName 
 	// list: method B's formatted string cannot be set on the field. Use the deployed value (nil when
 	// the field was not deployed, so the first plan sets it), or the referenced value when the field
 	// cannot be read from the source resource.
-	if errB == nil && dynvar.IsPureVariableReference(refTemplate) && (isMapOrList(pureB) || (errA == nil && isMapOrList(valueA))) {
+	if errB == nil && structvar.IsPureVariableReference(refTemplate) && (isMapOrList(pureB) || (errA == nil && isMapOrList(valueA))) {
 		if errA == nil {
 			if !reflect.DeepEqual(valueA, pureB) {
 				log.Warnf(ctx, warnPrefix+"resource %s.%s field %s: deployed value %v differs from the referenced value %v; using the deployed value",

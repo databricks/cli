@@ -13,8 +13,8 @@ import (
 )
 
 var (
-	pathBudgetPolicyId = structpath.MustParsePath("budget_policy_id")
-	pathTargetQps      = structpath.MustParsePath("target_qps")
+	pathBudgetPolicyId = structpath.NewPath(nil, "budget_policy_id")
+	pathTargetQps      = structpath.NewPath(nil, "target_qps")
 )
 
 // clearTargetQps is the PatchEndpoint value that clears target_qps, "as if it had never been set".

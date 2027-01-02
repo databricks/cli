@@ -10,8 +10,8 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // maxEnvironmentDependencyBytes is the longest environment dependency entry, in bytes of
@@ -46,7 +46,7 @@ func (v *jobEnvironmentDependencySize) Apply(_ context.Context, b *bundle.Bundle
 				// The upload replaces a local path with its workspace path, and build and deploy
 				// resolve ${artifacts.*} and ${resources.*} references, so their final length is
 				// not known yet.
-				if len(dep) <= maxEnvironmentDependencyBytes || libraries.IsEnvironmentDependencyLocal(dep) || dynvar.ContainsVariableReference(dep) {
+				if len(dep) <= maxEnvironmentDependencyBytes || libraries.IsEnvironmentDependencyLocal(dep) || structvar.ContainsVariableReference(dep) {
 					continue
 				}
 

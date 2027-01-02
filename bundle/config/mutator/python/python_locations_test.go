@@ -7,8 +7,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynassert"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -19,42 +18,25 @@ func TestMergeLocations(t *testing.T) {
 	yamlLocation := diag.Location{File: "foo.yml", Line: 1, Column: 1}
 
 	locations := newPythonLocations()
-	putPythonLocation(locations, dyn.MustPathFromString("foo"), pythonLocation)
+	putPythonLocation(locations, structpath.MustParsePath("foo"), pythonLocation)
 
-	input := dyn.NewValue(
-		map[string]dyn.Value{
-			"foo": dyn.V(
-				map[string]dyn.Value{
-					"baz": dyn.NewValue("baz", []diag.Location{yamlLocation}),
-					"qux": dyn.NewValue("baz", []diag.Location{generatedLocation, yamlLocation}),
-				},
-			),
-			"bar": dyn.NewValue("baz", []diag.Location{generatedLocation}),
-		},
-		[]diag.Location{yamlLocation},
-	)
+	mapper := mergePythonLocations(locations)
+	at := func(path string, locs ...diag.Location) []diag.Location {
+		var p *structpath.PathNode
+		if path != "" {
+			p = structpath.MustParsePath(path)
+		}
+		return mapper(p, locs)
+	}
 
-	expected := dyn.NewValue(
-		map[string]dyn.Value{
-			"foo": dyn.NewValue(
-				map[string]dyn.Value{
-					// pythonLocation is appended to the beginning of the list if absent
-					"baz": dyn.NewValue("baz", []diag.Location{pythonLocation, yamlLocation}),
-					// generatedLocation is replaced by pythonLocation
-					"qux": dyn.NewValue("baz", []diag.Location{pythonLocation, yamlLocation}),
-				},
-				[]diag.Location{pythonLocation},
-			),
-			// if location is unknown, we keep it as-is
-			"bar": dyn.NewValue("baz", []diag.Location{generatedLocation}),
-		},
-		[]diag.Location{yamlLocation},
-	)
-
-	actual, err := mergePythonLocations(input, locations)
-
-	assert.NoError(t, err)
-	dynassert.Equal(t, expected, actual)
+	// pythonLocation is prepended if absent
+	assert.Equal(t, []diag.Location{pythonLocation, yamlLocation}, at("foo.baz", yamlLocation))
+	// generatedLocation is replaced by pythonLocation
+	assert.Equal(t, []diag.Location{pythonLocation, yamlLocation}, at("foo.qux", generatedLocation, yamlLocation))
+	assert.Equal(t, []diag.Location{pythonLocation}, at("foo"))
+	// if location is unknown, we keep it as-is
+	assert.Equal(t, []diag.Location{generatedLocation}, at("bar", generatedLocation))
+	assert.Equal(t, []diag.Location{yamlLocation}, at("", yamlLocation))
 }
 
 func TestFindLocation(t *testing.T) {
@@ -62,10 +44,10 @@ func TestFindLocation(t *testing.T) {
 	location1 := diag.Location{File: "foo.py", Line: 2, Column: 1}
 
 	locations := newPythonLocations()
-	putPythonLocation(locations, dyn.MustPathFromString("foo"), location0)
-	putPythonLocation(locations, dyn.MustPathFromString("foo.bar"), location1)
+	putPythonLocation(locations, structpath.MustParsePath("foo"), location0)
+	putPythonLocation(locations, structpath.MustParsePath("foo.bar"), location1)
 
-	actual, exists := findPythonLocation(locations, dyn.MustPathFromString("foo.bar"))
+	actual, exists := findPythonLocation(locations, structpath.MustParsePath("foo.bar"))
 
 	assert.True(t, exists)
 	assert.Equal(t, location1, actual)
@@ -77,11 +59,11 @@ func TestFindLocation_indexPathComponent(t *testing.T) {
 	location2 := diag.Location{File: "foo.py", Line: 3, Column: 1}
 
 	locations := newPythonLocations()
-	putPythonLocation(locations, dyn.MustPathFromString("foo"), location0)
-	putPythonLocation(locations, dyn.MustPathFromString("foo.bar"), location1)
-	putPythonLocation(locations, dyn.MustPathFromString("foo.bar[0]"), location2)
+	putPythonLocation(locations, structpath.MustParsePath("foo"), location0)
+	putPythonLocation(locations, structpath.MustParsePath("foo.bar"), location1)
+	putPythonLocation(locations, structpath.MustParsePath("foo.bar[0]"), location2)
 
-	actual, exists := findPythonLocation(locations, dyn.MustPathFromString("foo.bar[0]"))
+	actual, exists := findPythonLocation(locations, structpath.MustParsePath("foo.bar[0]"))
 
 	assert.True(t, exists)
 	assert.Equal(t, location2, actual)
@@ -92,10 +74,10 @@ func TestFindLocation_closestAncestorLocation(t *testing.T) {
 	location1 := diag.Location{File: "foo.py", Line: 2, Column: 1}
 
 	locations := newPythonLocations()
-	putPythonLocation(locations, dyn.MustPathFromString("foo"), location0)
-	putPythonLocation(locations, dyn.MustPathFromString("foo.bar"), location1)
+	putPythonLocation(locations, structpath.MustParsePath("foo"), location0)
+	putPythonLocation(locations, structpath.MustParsePath("foo.bar"), location1)
 
-	actual, exists := findPythonLocation(locations, dyn.MustPathFromString("foo.bar.baz"))
+	actual, exists := findPythonLocation(locations, structpath.MustParsePath("foo.bar.baz"))
 
 	assert.True(t, exists)
 	assert.Equal(t, location1, actual)
@@ -106,10 +88,10 @@ func TestFindLocation_unknownLocation(t *testing.T) {
 	location1 := diag.Location{File: "foo.py", Line: 2, Column: 1}
 
 	locations := newPythonLocations()
-	putPythonLocation(locations, dyn.MustPathFromString("foo"), location0)
-	putPythonLocation(locations, dyn.MustPathFromString("foo.bar"), location1)
+	putPythonLocation(locations, structpath.MustParsePath("foo"), location0)
+	putPythonLocation(locations, structpath.MustParsePath("foo.bar"), location1)
 
-	_, exists := findPythonLocation(locations, dyn.MustPathFromString("bar"))
+	_, exists := findPythonLocation(locations, structpath.MustParsePath("bar"))
 
 	assert.False(t, exists)
 }
@@ -138,21 +120,18 @@ func TestLoadOutput(t *testing.T) {
 	locations := newPythonLocations()
 	putPythonLocation(
 		locations,
-		dyn.MustPathFromString("resources.jobs.my_job"),
+		structpath.MustParsePath("resources.jobs.my_job"),
 		location,
 	)
 
-	value, diags := loadOutput(
+	root, diags := loadOutput(
 		bundleRoot,
 		bytes.NewReader([]byte(output)),
 		locations,
 	)
 
 	assert.Equal(t, diag.Diagnostics{}, diags)
-
-	name, err := dyn.Get(value, "resources.jobs.my_job.name")
-	require.NoError(t, err)
-	require.Equal(t, []diag.Location{location}, name.Locations())
+	require.Equal(t, []diag.Location{location}, root.GetLocationsOfExact(structpath.MustParsePath("resources.jobs.my_job.name")))
 }
 
 func TestParsePythonLocations_absolutePath(t *testing.T) {
@@ -218,29 +197,29 @@ func TestParsePythonLocations_keyNotValidPathSyntax(t *testing.T) {
 func TestParseJoinedPythonPath(t *testing.T) {
 	tests := []struct {
 		input    string
-		expected dyn.Path
+		expected []any
 	}{
-		{"resources.jobs.job_0", dyn.MustPathFromString("resources.jobs.job_0")},
-		{"resources.jobs.job_0.tasks[0]", dyn.MustPathFromString("resources.jobs.job_0.tasks[0]")},
+		{"resources.jobs.job_0", []any{"resources", "jobs", "job_0"}},
+		{"resources.jobs.job_0.tasks[0]", []any{"resources", "jobs", "job_0", "tasks", 0}},
 		// "a.b" can't be told apart from field b of job a
-		{"resources.jobs.a.b", dyn.MustPathFromString("resources.jobs.a.b")},
-		{"resources.jobs.foo[bar]", dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("foo[bar]"))},
-		{"resources.jobs.reports[", dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("reports["))},
-		{"resources.jobs.x[0]", dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("x[0]"))},
-		{"resources.jobs.[0]", dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("[0]"))},
-		{"resources.jobs.a.", dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("a."))},
-		{"resources.jobs..hidden", dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key(".hidden"))},
+		{"resources.jobs.a.b", []any{"resources", "jobs", "a", "b"}},
+		{"resources.jobs.foo[bar]", []any{"resources", "jobs", "foo[bar]"}},
+		{"resources.jobs.reports[", []any{"resources", "jobs", "reports["}},
+		{"resources.jobs.x[0]", []any{"resources", "jobs", "x[0]"}},
+		{"resources.jobs.[0]", []any{"resources", "jobs", "[0]"}},
+		{"resources.jobs.a.", []any{"resources", "jobs", "a."}},
+		{"resources.jobs..hidden", []any{"resources", "jobs", ".hidden"}},
 		// an empty key stays the third component instead of the location being attached to
-		// resources.jobs; dyn.Key("") equals dyn.Index(0), so lookups of key "" find it
-		{"resources.jobs.", dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key(""))},
-		{"resources.jobs.a.b[0]", dyn.MustPathFromString("resources.jobs.a.b[0]")},
-		{"sync.include[0]", dyn.MustPathFromString("sync.include[0]")},
-		{"foo[bar].baz", dyn.NewPath(dyn.Key("foo[bar]"), dyn.Key("baz"))},
+		// resources.jobs
+		{"resources.jobs.", []any{"resources", "jobs", ""}},
+		{"resources.jobs.a.b[0]", []any{"resources", "jobs", "a", "b", 0}},
+		{"sync.include[0]", []any{"sync", "include", 0}},
+		{"foo[bar].baz", []any{"foo[bar]", "baz"}},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.input, func(t *testing.T) {
-			assert.Equal(t, tc.expected, parseJoinedPythonPath(tc.input))
+			assert.Equal(t, tc.expected, pathParts(parseJoinedPythonPath(tc.input)))
 		})
 	}
 }
@@ -251,7 +230,7 @@ func TestFindPythonLocation_keyWithDot(t *testing.T) {
 	locations := newPythonLocations()
 	putPythonLocation(locations, parseJoinedPythonPath("resources.jobs.a.b"), expected)
 
-	actual, exists := findPythonLocation(locations, dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("a.b"), dyn.Key("name")))
+	actual, exists := findPythonLocation(locations, structpath.NewPath(nil, "resources", "jobs", "a.b", "name"))
 
 	assert.True(t, exists)
 	assert.Equal(t, expected, actual)
@@ -260,17 +239,17 @@ func TestFindPythonLocation_keyWithDot(t *testing.T) {
 func TestParsePythonPath(t *testing.T) {
 	tests := []struct {
 		keys     []string
-		expected dyn.Path
+		expected []any
 	}{
-		{[]string{"resources", "jobs", "a.b"}, dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("a.b"))},
-		{[]string{"resources", "jobs", "x[0]", "tasks[0]"}, dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("x[0]"), dyn.Key("tasks"), dyn.Index(0))},
-		{[]string{"resources", "jobs", "j", "foo[bar]"}, dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("j"), dyn.Key("foo[bar]"))},
-		{[]string{"sync", "include[0]"}, dyn.MustPathFromString("sync.include[0]")},
+		{[]string{"resources", "jobs", "a.b"}, []any{"resources", "jobs", "a.b"}},
+		{[]string{"resources", "jobs", "x[0]", "tasks[0]"}, []any{"resources", "jobs", "x[0]", "tasks", 0}},
+		{[]string{"resources", "jobs", "j", "foo[bar]"}, []any{"resources", "jobs", "j", "foo[bar]"}},
+		{[]string{"sync", "include[0]"}, []any{"sync", "include", 0}},
 	}
 
 	for _, tc := range tests {
 		t.Run(strings.Join(tc.keys, "/"), func(t *testing.T) {
-			assert.Equal(t, tc.expected, parsePythonPath(strings.Join(tc.keys, "."), tc.keys))
+			assert.Equal(t, tc.expected, pathParts(parsePythonPath(strings.Join(tc.keys, "."), tc.keys)))
 		})
 	}
 }
@@ -281,7 +260,7 @@ func TestFindPythonLocation_keyWithDotAndIndex(t *testing.T) {
 	locations := newPythonLocations()
 	putPythonLocation(locations, parseJoinedPythonPath("resources.jobs.a.b[0]"), expected)
 
-	actual, exists := findPythonLocation(locations, dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("a.b[0]")))
+	actual, exists := findPythonLocation(locations, structpath.NewPath(nil, "resources", "jobs", "a.b[0]"))
 
 	assert.True(t, exists)
 	assert.Equal(t, expected, actual)
@@ -295,8 +274,22 @@ func TestFindPythonLocation_keyWithEmptyPart(t *testing.T) {
 	putPythonLocation(locations, parseJoinedPythonPath("resources.jobs.a."), location)
 	putPythonLocation(locations, parseJoinedPythonPath("resources.jobs.a[0]"), other)
 
-	actual, exists := findPythonLocation(locations, dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("a.")))
+	actual, exists := findPythonLocation(locations, structpath.NewPath(nil, "resources", "jobs", "a."))
 
 	assert.True(t, exists)
 	assert.Equal(t, location, actual)
+}
+
+// pathParts returns the keys and indices of p, so paths compare by their components.
+func pathParts(p *structpath.PathNode) []any {
+	var out []any
+	for _, n := range p.AsSlice() {
+		if k, ok := n.StringKey(); ok {
+			out = append(out, k)
+		} else {
+			i, _ := n.Index()
+			out = append(out, i)
+		}
+	}
+	return out
 }

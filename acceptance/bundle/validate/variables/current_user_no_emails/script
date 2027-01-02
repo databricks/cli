@@ -1,0 +1,2 @@
+title 'An identity without emails, such as a service principal, makes ${workspace.current_user.emails[0].value} an error; main left the reference unresolved'
+trace musterr $CLI bundle validate

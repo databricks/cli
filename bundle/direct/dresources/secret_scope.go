@@ -5,7 +5,6 @@ import (
 	"maps"
 
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
@@ -65,9 +64,9 @@ func (*ResourceSecretScope) PrepareInputConfig(input *resources.SecretScope, _ s
 		refs["backend_azure_keyvault.resource_id"] = input.KeyvaultMetadata.ResourceId
 	}
 	maps.DeleteFunc(refs, func(_, value string) bool {
-		return !dynvar.ContainsVariableReference(value)
+		return !structvar.ContainsVariableReference(value)
 	})
-	return &structvar.StructVar{Value: input, Refs: refs}, nil
+	return &structvar.StructVar{Value: input, Refs: refs, Locations: nil}, nil
 }
 
 func (*ResourceSecretScope) PrepareState(input *resources.SecretScope) *SecretScopeConfig {

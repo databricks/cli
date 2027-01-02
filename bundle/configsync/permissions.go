@@ -13,7 +13,6 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structaccess"
@@ -49,10 +48,7 @@ func addPermissionsChanges(changes Changes, b *bundle.Bundle, plan *deployplan.P
 		if len(permissions) == 0 {
 			continue
 		}
-		value, err := normalizeValue(permissions)
-		if err != nil {
-			return fmt.Errorf("failed to compute config change for %s: %w", resourceKey, err)
-		}
+		value := normalizeValue(permissions)
 		changes.set(resourceKey, "permissions", &ConfigChangeDesc{
 			Operation: OperationAdd,
 			Value:     value,
@@ -148,14 +144,13 @@ func addUndeployedPermissionsChanges(changes Changes, b *bundle.Bundle, resource
 // declaredPrincipals maps plan selectors to selectors in the resource's config.
 // Entries added by mutators have no location.
 func declaredPrincipals(b *bundle.Bundle, resourceKey string) map[string]string {
-	path, err := dyn.NewPathFromString(resourceKey)
+	path, err := structpath.ParseKey(resourceKey)
 	if err != nil {
 		return nil
 	}
-	permissions, _ := dyn.GetByPath(b.Config.Value(), path)
-	sequence, _ := permissions.AsSequence()
+	permissions := b.Config.View().Lookup(path)
 	result := make(map[string]string)
-	for _, permission := range sequence {
+	for _, permission := range permissions.Sequence() {
 		if permission.Location().File == "" {
 			continue
 		}

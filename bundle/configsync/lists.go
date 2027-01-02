@@ -40,14 +40,8 @@ type elementEdits struct {
 // the remote cannot tell which element was removed, added or changed, or an added one cannot be
 // written.
 func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, namePrefix string, gitSource bool) ([]elementChange, bool, error) {
-	newValue, err := normalizeValue(cd.New)
-	if err != nil {
-		return nil, false, err
-	}
-	remoteValue, err := normalizeValue(cd.Remote)
-	if err != nil {
-		return nil, false, err
-	}
+	newValue := normalizeValue(cd.New)
+	remoteValue := normalizeValue(cd.Remote)
 	config, isList := newValue.([]any)
 	remote, remoteIsList := remoteValue.([]any)
 	if !isList || !remoteIsList {

@@ -6,7 +6,6 @@ import (
 	"io"
 
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -56,7 +55,7 @@ func parsePythonDiagnostics(input io.Reader) (diag.Diagnostics, error) {
 		path := convertPythonPath(parsedLine.Path, parsedLine.PathKeys)
 		var paths []*structpath.PathNode
 		if path != nil {
-			paths = dyn.ToStructPaths(path)
+			paths = []*structpath.PathNode{path}
 		}
 
 		var locations []diag.Location
@@ -79,7 +78,7 @@ func parsePythonDiagnostics(input io.Reader) (diag.Diagnostics, error) {
 	return diags, nil
 }
 
-func convertPythonPath(path string, keys []string) dyn.Path {
+func convertPythonPath(path string, keys []string) *structpath.PathNode {
 	if path == "" {
 		return nil
 	}
