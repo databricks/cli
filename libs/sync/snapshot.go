@@ -55,6 +55,10 @@ type Snapshot struct {
 	// Path in workspace for project repo
 	RemotePath string `json:"remote_path"`
 
+	// Object ID of the directory at RemotePath when this snapshot was saved. Not
+	// in snapshots saved by older CLI versions.
+	RemoteObjectID int64 `json:"remote_object_id,omitempty"`
+
 	*SnapshotState
 }
 
@@ -211,7 +215,10 @@ func mkdirExisting(dir string, mode os.FileMode) error {
 	return err
 }
 
-func loadOrNewSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error) {
+// loadOrNewSnapshot loads the snapshot for opts, or returns a new one if there is
+// none or it does not apply to the directory with object ID remoteObjectID. A
+// snapshot saved without an object ID is loaded with its mtimes reset.
+func loadOrNewSnapshot(ctx context.Context, opts *SyncOptions, remoteObjectID int64) (*Snapshot, error) {
 	snapshot, err := newSnapshot(ctx, opts)
 	if err != nil {
 		return nil, err
@@ -239,6 +246,15 @@ func loadOrNewSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error
 		return newSnapshot(ctx, opts)
 	}
 
+	// A different directory at the remote path means it was deleted and created again
+	// since this snapshot was saved, so the files it lists are gone. Anything can create
+	// it again before the sync runs: the deploy lock or artifact upload when they live
+	// under it, another checkout, or a user (https://github.com/databricks/cli/issues/1976).
+	if fromDisk.RemoteObjectID != 0 && fromDisk.RemoteObjectID != remoteObjectID {
+		log.Debugf(ctx, "Did not load existing snapshot because it was saved for object ID %d at %s, which now has object ID %d", fromDisk.RemoteObjectID, opts.RemotePath, remoteObjectID)
+		return snapshot, nil
+	}
+
 	// unmarshal again over the existing snapshot instance
 	err = json.Unmarshal(bytes, &snapshot)
 	if err != nil {
@@ -249,6 +265,17 @@ func loadOrNewSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error
 	// an existing snapshot file. If it was created by an older
 	// CLI version (<= v0.220.0), it may contain backslashes.
 	snapshot.SnapshotState = snapshot.ToSlash()
+
+	// A snapshot from an older CLI has no ID, so it cannot tell whether the directory
+	// at the remote path is the one it was saved for: after that directory was deleted,
+	// an older CLI created it again empty and kept the snapshot. Resetting the mtimes
+	// uploads every file once and keeps the file list, so files removed locally are
+	// still deleted remotely. This costs one full upload per target after the upgrade,
+	// and again after each save by an older CLI.
+	if fromDisk.RemoteObjectID == 0 && remoteObjectID != 0 {
+		log.Debugf(ctx, "Uploading all files again because the existing snapshot for %s has no object ID", opts.RemotePath)
+		snapshot.ResetLastModifiedTimes()
+	}
 
 	snapshot.New = false
 	return snapshot, nil
