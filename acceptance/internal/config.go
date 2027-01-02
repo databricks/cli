@@ -12,7 +12,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"testing"
 	"time"
 
 	"dario.cat/mergo"
@@ -24,6 +23,13 @@ import (
 )
 
 const ConfigFilename = "test.toml"
+
+// ConfigT is the part of *testing.T that loading a config reports problems through, so that a
+// command can load configs too.
+type ConfigT interface {
+	require.TestingT
+	Fatalf(format string, args ...any)
+}
 
 type TestConfig struct {
 	// Place to describe what's wrong with this test. Does not affect how the test is run.
@@ -205,7 +211,7 @@ type ServerStub struct {
 // FindConfigs finds all the config relevant for this test,
 // ordered from the most outermost (at acceptance/) to current test directory (identified by dir).
 // Argument dir must be a relative path from the root of acceptance tests (<project_root>/acceptance/).
-func FindConfigs(t *testing.T, dir string) []string {
+func FindConfigs(t ConfigT, dir string) []string {
 	var configs []string
 	for {
 		path := filepath.Join(dir, ConfigFilename)
@@ -233,7 +239,7 @@ func FindConfigs(t *testing.T, dir string) []string {
 }
 
 // LoadConfig loads the config file. Non-leaf configs are cached.
-func LoadConfig(t *testing.T, dir string) (TestConfig, string) {
+func LoadConfig(t ConfigT, dir string) (TestConfig, string) {
 	configs := FindConfigs(t, dir)
 
 	if len(configs) == 0 {
@@ -281,7 +287,7 @@ func LoadConfig(t *testing.T, dir string) (TestConfig, string) {
 }
 
 // validateConfig checks for incompatible configuration combinations.
-func validateConfig(t *testing.T, config TestConfig, configPath string) {
+func validateConfig(t ConfigT, config TestConfig, configPath string) {
 	// RunsOnDbr and RecordRequests are incompatible because serverless does not
 	// allow access to localhost ports, which the test proxy server requires.
 	if isTruePtr(config.RunsOnDbr) && isTruePtr(config.RecordRequests) {
@@ -316,7 +322,7 @@ func checkExcludePatterns(exclude map[string][]string) error {
 	return nil
 }
 
-func DoLoadConfig(t *testing.T, path string) TestConfig {
+func DoLoadConfig(t ConfigT, path string) TestConfig {
 	bytes, err := os.ReadFile(path)
 	require.NoError(t, err, "Failed to read test config %s: %s", path, err)
 
