@@ -623,3 +623,19 @@ targets:
 	assert.Equal(t, OperationRemove, fieldChanges[0].Change.Operation)
 	assert.Equal(t, "targets.dev.resources.jobs.alias_job.notification_settings", fieldChanges[0].WritePath)
 }
+
+func TestLoadedConfigFilesIgnoresExtensionCase(t *testing.T) {
+	root := t.TempDir()
+	b := &bundle.Bundle{
+		BundleRootPath: root,
+		Config: config.Root{
+			Include: []string{"a.YML", "b.Yaml", "c.JSON", "d.py"},
+		},
+	}
+
+	assert.Equal(t, map[string]bool{
+		filepath.Join(root, "a.YML"):  true,
+		filepath.Join(root, "b.Yaml"): true,
+		filepath.Join(root, "c.JSON"): true,
+	}, loadedConfigFiles(b))
+}

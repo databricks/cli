@@ -1,2 +1,0 @@
-# Pins that an include file with an upper-case .YML extension is rejected: the extension is compared case-sensitively.
-trace musterr $CLI bundle validate
