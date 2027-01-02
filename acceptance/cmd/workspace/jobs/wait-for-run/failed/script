@@ -1,0 +1,8 @@
+echo 'raise RuntimeError("intentional failure")' > fail.py
+MSYS_NO_PATHCONV=1 $CLI workspace import /Workspace/fail.py --file fail.py --format AUTO
+job_id=$($CLI jobs create --json '{"name": "wait-for-run", "tasks": [{"task_key": "main", "spark_python_task": {"python_file": "/Workspace/fail.py"}}]}' | jq -r .job_id)
+
+title "a failed run ends the command with an error that names the run and its state message"
+trace musterr $CLI jobs run-now $job_id
+
+rm fail.py

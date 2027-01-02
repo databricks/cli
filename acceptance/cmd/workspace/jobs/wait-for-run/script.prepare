@@ -1,0 +1,1 @@
+submit_json='{"run_name": "wait-for-run", "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/Workspace/notebook"}}]}'

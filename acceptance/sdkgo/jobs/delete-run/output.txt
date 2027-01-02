@@ -1,3 +1,6 @@
+Run [FIRST_RUN_ID] submitted: [DATABRICKS_URL]/jobs/[JOB_ID]/runs/[FIRST_RUN_ID]?o=[WORKSPACE_ID]
+Run [SECOND_RUN_ID] submitted: [DATABRICKS_URL]/jobs/[JOB_ID]/runs/[SECOND_RUN_ID]?o=[WORKSPACE_ID]
+Run [THIRD_RUN_ID] submitted: [DATABRICKS_URL]/jobs/[OTHER_JOB_ID]/runs/[THIRD_RUN_ID]?o=[WORKSPACE_ID]
 
 === without the argument, the name prompt lists the jobs but can't ask outside a terminal
 

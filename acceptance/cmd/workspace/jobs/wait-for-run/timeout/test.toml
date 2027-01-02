@@ -1,0 +1,6 @@
+# The test server ends runs on the second poll; keep this one running.
+[[Server]]
+Pattern = "GET /api/2.2/jobs/runs/get"
+Response.Body = '''
+{"run_id": 123, "run_page_url": "http://example.com/?o=900800700600#job/456/run/123", "state": {"life_cycle_state": "RUNNING", "state_message": "In run"}}
+'''
