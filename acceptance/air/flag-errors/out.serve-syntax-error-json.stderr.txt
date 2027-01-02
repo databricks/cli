@@ -1,0 +1,35 @@
+Error: bad flag syntax: --=x
+
+Usage:
+  databricks air serve [flags]
+
+Examples:
+  # Serve the newest READY version, and wait until the endpoint is ready
+  databricks air serve --uc-model main.serving.qwen30b_sglang --endpoint-name qwen3-30b --watch
+
+  # Serve a version on the compute a file describes
+  databricks air serve -f serve.yaml
+
+  # Start the version's model server with another command, without registering it again
+  databricks air serve -f serve.yaml --override engine.command="python -m vllm.entrypoints.openai.api_server --model base --max-model-len 16384 --host 0.0.0.0 --port 8080"
+
+  # Validate the config without changing anything
+  databricks air serve -f serve.yaml --dry-run
+
+Flags:
+  -f, --file string            Path to the serving YAML config
+      --uc-model string        Unity Catalog model to serve, overriding the file's uc_model
+      --endpoint-name string   Serving endpoint to serve on, overriding the file's endpoint_name
+      --model-version string   Version to serve, overriding the file's model_version (default: the newest READY version)
+      --watch[=true|false]     Wait until the endpoint is ready
+      --override stringArray   Set a config field, over the file's or without a file, e.g. compute.gpu.max_replicas=4 (repeatable)
+      --dry-run[=true|false]   Validate the config without changing anything
+      --timeout duration       How long to wait for the endpoint (default 1h0m0s)
+  -h, --help[=true|false]      help for serve
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+

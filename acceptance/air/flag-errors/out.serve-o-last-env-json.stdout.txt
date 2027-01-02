@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "flag needs an argument: 'o' in -o; run \"databricks air serve -h\" for the list of flags",
+    "retryable": false
+  }
+}
