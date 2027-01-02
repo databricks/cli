@@ -1,0 +1,62 @@
+
+=== the deploy fails without sending the deployment request again
+
+>>> musterr [CLI] bundle deploy
+Bundle "deployment-response-lost" path: /Workspace/Users/[USERNAME]/.bundle/deployment-response-lost/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deployment-response-lost/default/files...
+Error: created resources.apps.mykey, but deploying it failed: response body: unexpected EOF
+
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py //apps/myapp/deployments --oneline
+{"method": "POST", "path": "/api/2.0/apps/myapp/deployments", "body": {"mode": "SNAPSHOT", "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/deployment-response-lost/default/files/app"}}
+
+=== the next deploy deploys the app
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deployment-response-lost/default/files...
+✓ Deployment succeeded
+Updated apps.mykey
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //apps/myapp/deployments --oneline
+{"method": "POST", "path": "/api/2.0/apps/myapp/deployments", "body": {"mode": "SNAPSHOT", "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/deployment-response-lost/default/files/app"}}
+
+=== the update fails without sending the deployment request again
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deployment-response-lost/default/files...
+Error: cannot update resources.apps.mykey: updating id=myapp: Fault injected by test. (500 INJECTED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/apps/myapp/deployments
+HTTP Status: 500 Internal Server Error
+API error_code: INJECTED
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py //apps/myapp/deployments --oneline
+{"method": "POST", "path": "/api/2.0/apps/myapp/deployments", "body": {"mode": "SNAPSHOT", "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/deployment-response-lost/default/files/app"}}
+
+=== the next deploy deploys the app
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deployment-response-lost/default/files...
+✓ Deployment succeeded
+Updated apps.mykey
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //apps/myapp/deployments --oneline
+{"method": "POST", "path": "/api/2.0/apps/myapp/deployments", "body": {"mode": "SNAPSHOT", "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/deployment-response-lost/default/files/app"}}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.apps.mykey
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/deployment-response-lost/default
+
+Destroy: 1 deleted

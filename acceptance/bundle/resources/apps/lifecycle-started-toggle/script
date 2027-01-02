@@ -7,8 +7,8 @@ cleanup() {
 trap cleanup EXIT
 
 print_app_requests() {
-    # --unique: appdeploy.Deploy retries POST .../deployments after waiting when the first
-    # attempt fails, so on cloud the same request is occasionally recorded twice.
+    # --unique: appdeploy.Deploy retries POST .../deployments after waiting when the API
+    # rejects the first attempt, so on cloud the same request is occasionally recorded twice.
     print_requests.py //apps '^//api/2.0/bundle' --del-body url --unique
 }
 

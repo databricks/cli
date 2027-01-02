@@ -31,6 +31,8 @@ const (
 	statusTransientBadRequest = -4
 	// statusThrottledBadRequest is a 400 whose error code the SDK maps to 429.
 	statusThrottledBadRequest = -5
+	// statusTimedOutBadRequest is a 400 that the SDK retries because its message says it timed out.
+	statusTimedOutBadRequest = -6
 )
 
 // scriptedDeleteTransport answers each request with the next of its responses.
@@ -60,6 +62,9 @@ func (s *scriptedDeleteTransport) RoundTrip(req *http.Request) (*http.Response, 
 	case statusThrottledBadRequest:
 		status = http.StatusBadRequest
 		body = `{"error_code":"REQUEST_LIMIT_EXCEEDED","message":"Too many requests"}`
+	case statusTimedOutBadRequest:
+		status = http.StatusBadRequest
+		body = `{"error_code":"INVALID_STATE","message":"Timed out after 30s"}`
 	}
 	return &http.Response{
 		StatusCode: status,

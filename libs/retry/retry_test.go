@@ -10,15 +10,20 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"os"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/retries"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -63,6 +68,14 @@ func TestIsTransientRead(t *testing.T) {
 	// The HTTP/2 health check closed a dead connection; the retry dials a new one.
 	connLost := &url.Error{Op: "Post", URL: "https://example.test/api/2.0/workspace-files/import-file/a?overwrite=true", Err: errors.New("http2: client connection lost")}
 	assert.True(t, IsTransientRead(ctx, connLost))
+	// The server closed the connection during the TLS handshake, seen on GET /preview/scim/v2/Me.
+	eof := &url.Error{Op: "Get", URL: "https://example.test/api/2.0/preview/scim/v2/Me", Err: io.EOF}
+	assert.True(t, IsTransientRead(ctx, eof))
+	assert.False(t, IsTransient(ctx, eof))
+	// WSAECONNRESET, Windows' connection reset, which the SDK's "connection reset by peer" match misses.
+	windowsReset := &url.Error{Op: "Post", URL: "https://example.test/api/2.0/workspace-files/import-file/a?overwrite=true", Err: &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("wsarecv", syscall.Errno(10054))}}
+	assert.True(t, IsTransientRead(ctx, windowsReset))
+	assert.False(t, IsTransient(ctx, windowsReset))
 	// Transport errors the SDK already retries for its full RetryTimeout must not be retried again.
 	connRefused := &url.Error{Op: "Get", URL: "https://example.test/api/2.0/workspace/get-status", Err: errors.New("dial tcp 10.0.0.1:443: connect: connection refused")}
 	assert.False(t, IsTransientRead(ctx, connRefused))
@@ -369,4 +382,76 @@ func TestWaitPausesNoLongerThanTheDeadline(t *testing.T) {
 	}, nil)
 	assert.EqualError(t, err, "timed out after 50ms waiting for app a")
 	assert.Less(t, time.Since(start), 10*time.Second)
+}
+
+// The EOF in TestIsTransientRead must match what a real SDK call returns when the server closes
+// the connection without responding.
+func TestIsTransientReadOnServerClosingConnection(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/2.0/preview/scim/v2/Me" {
+			http.NotFound(w, r)
+			return
+		}
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if assert.NoError(t, err) {
+			conn.Close()
+		}
+	}))
+	defer server.Close()
+
+	// noEnvLoader keeps ambient DATABRICKS_* variables and ~/.databrickscfg out of the config
+	// without clearing the process environment, which Windows needs to open sockets.
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{
+		Host:     server.URL,
+		Token:    "token",
+		AuthType: "pat",
+		Loaders:  []config.Loader{noEnvLoader{}},
+	})
+	require.NoError(t, err)
+	_, err = w.CurrentUser.Me(t.Context(), iam.MeRequest{})
+	_, isURLError := errors.AsType[*url.Error](err)
+	assert.True(t, isURLError)
+	assert.ErrorIs(t, err, io.EOF)
+	assert.True(t, IsTransientRead(t.Context(), err))
+}
+
+type noEnvLoader struct{}
+
+func (noEnvLoader) Name() string                   { return "none" }
+func (noEnvLoader) Configure(*config.Config) error { return nil }
+
+func TestIsConnectionLost(t *testing.T) {
+	lost := errors.New("http2: client connection lost")
+	assert.True(t, IsConnectionLost(&url.Error{Op: "Get", URL: "https://x", Err: lost}))
+	// The SDK wraps an error from reading the body this way (common/response.go).
+	assert.True(t, IsConnectionLost(fmt.Errorf("response body: %w", lost)))
+	assert.False(t, IsConnectionLost(&url.Error{Op: "Get", URL: "https://x", Err: io.EOF}))
+	assert.False(t, IsConnectionLost(fmt.Errorf("response body: %w", io.ErrUnexpectedEOF)))
+	assert.False(t, IsConnectionLost(nil))
+}
+
+func TestNotRepeatable(t *testing.T) {
+	ctx := t.Context()
+	lost := &url.Error{Op: "Post", URL: "https://example.test/api/2.0/apps/a/deployments", Err: errors.New("http2: client connection lost")}
+	require.True(t, IsTransient(ctx, lost))
+	err := NotRepeatable(lost)
+	assert.ErrorIs(t, err, ErrNotRepeatable)
+	assert.ErrorIs(t, err, lost)
+	assert.Equal(t, lost.Error(), err.Error())
+	// A caller that repeats the operation on these would send the write again.
+	assert.False(t, IsTransient(ctx, err))
+	assert.False(t, IsTransientRead(ctx, fmt.Errorf("deploying: %w", err)))
+	assert.NoError(t, NotRepeatable(nil))
+}
+
+// With does not repeat an error marked NotRepeatable, even when check accepts it.
+func TestWithDoesNotRepeatNotRepeatable(t *testing.T) {
+	ctx := env.Set(t.Context(), IntervalMsVariable, "1")
+	calls := 0
+	_, err := With(ctx, func(context.Context, error) bool { return true }, func(context.Context) (int, error) {
+		calls++
+		return 0, fmt.Errorf("deploying: %w", NotRepeatable(errors.New("started a deployment")))
+	})
+	assert.ErrorIs(t, err, ErrNotRepeatable)
+	assert.Equal(t, 1, calls)
 }

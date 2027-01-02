@@ -1,9 +1,17 @@
 package httptransport
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"io"
 	"net/http"
+	"slices"
+	"strings"
 	"sync"
+
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/common"
 )
 
 type writeTrackerKey struct{}
@@ -50,14 +58,44 @@ func trackWrite(req *http.Request, resp *http.Response, err error) {
 	if tracker == nil {
 		return
 	}
+	uncertain := !notApplied(resp, err) && (err != nil || mayBeApplied(resp.StatusCode) || sdkRetriesRejection(req, resp))
 	key := req.Method + " " + req.URL.String()
 	tracker.mu.Lock()
 	defer tracker.mu.Unlock()
 	tracker.last = key
-	if !notApplied(resp, err) && (err != nil || mayBeApplied(resp.StatusCode)) {
+	if uncertain {
 		tracker.uncertain[key] = true
 	}
 }
+
+// sdkRetriesRejection reports whether resp is a 4xx that the SDK retries because its message says
+// the request timed out (sdkTimeoutMessages), which may come after the backend applied it. The
+// SDK's other retried 4xx, such as a workspace without worker environments, say the backend
+// was not ready. It leaves resp's body readable.
+func sdkRetriesRejection(req *http.Request, resp *http.Response) bool {
+	if resp.StatusCode < http.StatusBadRequest || resp.StatusCode >= http.StatusInternalServerError {
+		return false
+	}
+	original := resp.Body
+	body, err := io.ReadAll(io.LimitReader(original, maxErrorBody))
+	resp.Body = rest(body, err, original)
+	if err != nil {
+		return false
+	}
+	apiErr, ok := errors.AsType[*apierr.APIError](apierr.GetAPIError(req.Context(), common.ResponseWrapper{
+		ReadCloser: io.NopCloser(bytes.NewReader(body)),
+		DebugBytes: body,
+		Response:   resp,
+	}))
+	if !ok {
+		return false
+	}
+	return slices.ContainsFunc(sdkTimeoutMessages, func(m string) bool { return strings.Contains(apiErr.Message, m) })
+}
+
+// sdkTimeoutMessages are the timeouts among the messages the SDK retries an error for, whatever its
+// status (allTransientErrors in the SDK's apierr package).
+var sdkTimeoutMessages = []string{"Timed out after ", "deadline exceeded"}
 
 // writeTrackingTransport records the outcome of each write it sends for [WriteMayHaveApplied].
 type writeTrackingTransport struct {

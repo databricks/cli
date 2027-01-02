@@ -9,6 +9,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
@@ -170,14 +171,46 @@ func Start(ctx context.Context, w *databricks.WorkspaceClient, appName string, o
 	}
 }
 
+// isConfirmedRejection reports whether the deployment request that failed with err, sent with ctx
+// from httptransport.WithWriteTracking, was rejected without being applied: the API answered with
+// a 4xx other than those that leave it unknown (see httptransport.IsUncertainWrite), and no
+// attempt the SDK made of it on its own may have been applied.
+func isConfirmedRejection(ctx context.Context, err error) bool {
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	if !ok || apiErr.StatusCode < 400 || apiErr.StatusCode >= 500 {
+		return false
+	}
+	return !httptransport.IsUncertainWrite(ctx, err) && !httptransport.WriteMayHaveApplied(ctx)
+}
+
 // Deploy deploys the app using the provided deployment request.
-// If another deployment is in progress, it waits for it to complete and retries.
+//
+// Only a confirmed rejection (see isConfirmedRejection) is repeated. After one, for example because
+// another deployment is in progress, Deploy waits for the app's deployments to complete and sends
+// the request once more, and a caller may repeat Deploy after the second rejection, as
+// bundle/direct does once a starting compute has settled. Any other error, including a response the SDK cannot parse and a failed wait for the
+// deployment, is marked retry.NotRepeatable, because the request may have started a deployment
+// and sending it again would start another one.
+//
+// The SDK repeats the request on its own, without telling the caller, after a 429 or 503, after a
+// 4xx or 5xx whose message it takes for transient (such as "deadline exceeded" or "Timed out
+// after"), and after a connection error containing "connection reset by peer", "connection
+// refused", "TLS handshake timeout" or "i/o timeout". Of those, only a 429 and a failed dial say
+// the attempt was not applied. When the SDK's repeat fails, the write tracking on ctx tells
+// Deploy that an earlier attempt may have been applied, so the failure is not a confirmed
+// rejection. Only a client built with httptransport.RetryReads, as bundle clients are, records
+// the attempts; with another client such a rejection counts as confirmed. When it succeeds, Deploy waits for the deployment it started; an earlier attempt that
+// was applied too would have started a deployment of the same source.
 func Deploy(ctx context.Context, w *databricks.WorkspaceClient, appName string, deployment sdkapps.AppDeployment) error {
+	ctx = httptransport.WithWriteTracking(ctx)
 	wait, err := w.Apps.Deploy(ctx, sdkapps.CreateAppDeploymentRequest{
 		AppName:       appName,
 		AppDeployment: deployment,
 	})
 	if err != nil {
+		if !isConfirmedRejection(ctx, err) {
+			return retry.NotRepeatable(err)
+		}
 		existingApp, getErr := w.Apps.Get(ctx, sdkapps.GetAppRequest{Name: appName})
 		if getErr != nil {
 			return fmt.Errorf("failed to get app %s: %w", appName, getErr)
@@ -192,6 +225,9 @@ func Deploy(ctx context.Context, w *databricks.WorkspaceClient, appName string, 
 			AppDeployment: deployment,
 		})
 		if err != nil {
+			if !isConfirmedRejection(ctx, err) {
+				return retry.NotRepeatable(err)
+			}
 			return err
 		}
 	}
@@ -202,5 +238,5 @@ func Deploy(ctx context.Context, w *databricks.WorkspaceClient, appName string, 
 		}
 		logProgress(ctx, ad.Status.Message)
 	})
-	return err
+	return retry.NotRepeatable(err)
 }
