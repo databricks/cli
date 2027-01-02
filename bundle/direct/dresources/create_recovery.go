@@ -17,8 +17,14 @@ import (
 )
 
 // createTimeSkew is how much earlier than our first create request a found resource's create time
-// may be, to allow for clock skew, and still count as created by that request.
+// may be and still count as created by that request, with the time of the request taken from this
+// machine's clock. It allows for that clock running ahead of the server's.
 const createTimeSkew = time.Minute
+
+// serverCreateTimeSkew is the same allowance with the time of the request taken from the server's
+// clock: the Date header is truncated to the second, and the clocks of the gateway that sets it
+// and of the service that sets the create time can differ slightly.
+const serverCreateTimeSkew = 5 * time.Second
 
 // createRecovery describes a create request that failed, for a resource whose name the bundle
 // chooses and the API keeps unique, or whose create request marks it as this deploy's (see
@@ -222,15 +228,15 @@ func (a *Adapter) CheckCreated(ctx context.Context, name string, remote any, sta
 }
 
 // checkWindow returns nil if a resource found by name was created no earlier than the first create
-// request, start, allowing for clock skew, and by the deploying identity when checkCreator is set.
-// ok is false when the response omits the create time.
+// request, sent at start (see earliestCreateTime), and by the deploying identity when checkCreator
+// is set. createErr is the failed create's error. ok is false when the response omits the create time.
 func checkWindow(ctx context.Context, name string, start, created time.Time, ok bool, creator string, checkCreator bool, createErr error) error {
 	// Without the time check, a resource that existed before the deploy would be taken over:
 	// our request would have failed with "already exists" only if it reached that check.
 	if !ok {
 		return &recoveryError{msg: name + " exists but has no create time, so it is not known to be created by this deployment", err: createErr}
 	}
-	if created.Before(start.Add(-createTimeSkew)) {
+	if created.Before(earliestCreateTime(start, time.Since(start), createErr)) {
 		return &recoveryError{msg: name + " exists but was not created by this deployment", err: createErr}
 	}
 	if !checkCreator {
@@ -245,6 +251,28 @@ func checkWindow(ctx context.Context, name string, start, created time.Time, ok 
 		return &recoveryError{msg: fmt.Sprintf("%s exists but was created by %s, not by the deploying identity %s", name, creator, me), err: createErr}
 	}
 	return nil
+}
+
+// earliestCreateTime returns the earliest create time that a resource created by our first create
+// request can have. That request was sent at start, elapsed ago, and failed with createErr.
+//
+// The server sets the create time by its own clock, so a bound from this machine's clock alone
+// depends on that clock: one that runs behind lets through a resource created that much before the
+// request. When the failed response says what time it was on the server (its Date header), the
+// request was sent no earlier than that time less elapsed, by the server's clock. A found resource
+// has to pass both bounds, so a wrong Date, e.g. from a proxy that answered in the server's place,
+// can only make the check stricter.
+func earliestCreateTime(start time.Time, elapsed time.Duration, createErr error) time.Time {
+	earliest := start.Add(-createTimeSkew)
+	if apiErr, ok := errors.AsType[*apierr.APIError](createErr); ok && apiErr.ResponseWrapper != nil && apiErr.ResponseWrapper.Response != nil {
+		serverNow, err := http.ParseTime(apiErr.ResponseWrapper.Response.Header.Get("Date"))
+		if err == nil {
+			if byServerClock := serverNow.Add(-elapsed - serverCreateTimeSkew); byServerClock.After(earliest) {
+				earliest = byServerClock
+			}
+		}
+	}
+	return earliest
 }
 
 // isUncertainCreateError reports whether a create request failed in a way that leaves it unknown
