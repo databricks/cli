@@ -71,11 +71,20 @@ func TestCheckPlanModifiedRemotely(t *testing.T) {
 			wantError: "missing its remote etag",
 		},
 		{
-			name: "legacy baseline",
+			name: "state without etag",
 			entry: &deployplan.PlanEntry{
 				Action:      deployplan.Update,
 				RemoteState: map[string]any{"etag": "v2"},
 			},
+			wantError: "may have been modified remotely",
+		},
+		{
+			name: "force accepts state without etag",
+			entry: &deployplan.PlanEntry{
+				Action:      deployplan.Update,
+				RemoteState: map[string]any{"etag": "v2"},
+			},
+			force: true,
 		},
 		{
 			name: "same baseline",
