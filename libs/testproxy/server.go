@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -66,6 +67,9 @@ func New(t testing.TB, upstream *config.Config) *ProxyServer {
 	clientCfg.ErrorRetriable = func(context.Context, error) bool { return false }
 	clientCfg.TransientErrors = nil
 	clientCfg.Transport = noRetryTransport{base: upstream.HTTPTransport}
+	// The CLI under test applies its own rate limit; a second one here only adds waits that
+	// production doesn't have.
+	clientCfg.RateLimitPerSecond = math.MaxInt32
 	s.apiClient = httpclient.NewApiClient(clientCfg)
 
 	// Set up the proxy handler as the default handler for all requests.
