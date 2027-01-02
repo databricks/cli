@@ -522,26 +522,6 @@ func normalizeItems(in any) ([]any, error) {
 	return out, nil
 }
 
-// expandTabsFromCol replaces \t in s with spaces, advancing to the next tab
-// stop (every 8 columns) given a starting column.
-func expandTabsFromCol(s string, startCol int) string {
-	var b strings.Builder
-	col := startCol
-	for _, r := range s {
-		if r == '\t' {
-			stop := ((col / 8) + 1) * 8
-			for col < stop {
-				b.WriteByte(' ')
-				col++
-			}
-			continue
-		}
-		b.WriteRune(r)
-		col++
-	}
-	return b.String()
-}
-
 func (c *cmdIO) runSelectModel(ctx context.Context, m *selectModel) (int, error) {
 	final, err := c.runTUI(ctx, m)
 	if err != nil {

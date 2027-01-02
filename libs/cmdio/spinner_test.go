@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/stretchr/testify/assert"
@@ -184,4 +185,52 @@ func TestSpinnerGlyphFollowsRenderer(t *testing.T) {
 
 	m.glyph = &Renderer{profile: colorprofile.ANSI}
 	assert.Contains(t, m.render(), "\x1b[92m")
+}
+
+func TestSpinnerStructPrintlnNonInteractive(t *testing.T) {
+	ctx, stderr := NewTestContextWithStderr(t.Context())
+
+	sp := NewSpinner(ctx)
+	sp.Println("a line")
+	sp.Println("")
+	sp.Close()
+
+	assert.Equal(t, "a line\n\n", stderr.String())
+}
+
+func TestSpinnerScreenRows(t *testing.T) {
+	// Lines the program counts right go as they are, to wrap softly.
+	assert.Equal(t, []string{"abcde"}, screenRows("abcde", 3, 24))
+	assert.Equal(t, []string{"a\tb"}, screenRows("a\tb", 20, 24))
+	assert.Equal(t, []string{"a\tb"}, screenRows("a\tb", 0, 0))
+	assert.Equal(t, []string{"ab字"}, screenRows("ab字", 4, 24))
+	assert.Equal(t, []string{"ab字"}, screenRows("ab字", 3, 24))
+	// Lines it counts short go a row at a time.
+	assert.Equal(t, []string{"ab", "字c", "d"}, screenRows("ab字cd", 3, 24))
+	assert.Equal(t, []string{"a  ", "   ", "  b"}, screenRows("a\tb", 3, 24))
+	assert.Equal(t, []string{"abc", "def", "g"}, screenRows("abcdefg", 3, 3))
+	assert.Equal(t, []string{"one", "\x1b[m", "two"}, screenRows("one\n\ntwo", 10, 24))
+	assert.Equal(t, []string{"\x1b[m"}, screenRows("", 10, 24))
+	assert.Equal(t, []string{"abc", "def"}, screenRows("abc\r\ndef\r", 3, 24))
+}
+
+func TestSpinnerModelUpdateWindowSizeMsg(t *testing.T) {
+	m := newSpinnerModel(MockDiscard(t.Context()), io.Discard)
+	_, _ = m.Update(tea.WindowSizeMsg{Width: 70, Height: 20})
+	assert.Equal(t, int64(70), m.screen.width.Load())
+	assert.Equal(t, int64(20), m.screen.height.Load())
+}
+
+// Println wraps from the first frame on: the program's first WindowSizeMsg
+// can reach the model after it.
+func TestSpinnerStartsWithTheProgramsWidth(t *testing.T) {
+	ctx, _ := NewTestContextWithStderr(t.Context())
+	c := fromContext(ctx)
+	c.capabilities = TestOptions{PromptSupported: true}.capabilities()
+	c.teaWindowSize = &tea.WindowSizeMsg{Width: 70, Height: 20}
+
+	sp := c.NewSpinner(ctx)
+	defer sp.Close()
+	assert.Equal(t, int64(70), sp.screen.width.Load())
+	assert.Equal(t, int64(20), sp.screen.height.Load())
 }

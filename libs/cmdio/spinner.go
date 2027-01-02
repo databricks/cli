@@ -4,12 +4,15 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	bubblespinner "charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // spinnerModel is the Bubble Tea model for the spinner.
@@ -21,6 +24,14 @@ type spinnerModel struct {
 	suffix    string
 	quitting  bool
 	startTime time.Time // non-zero when elapsed time display is enabled
+	// screen is the program's screen size, kept for Println, which runs
+	// outside the program.
+	screen *screenSize
+}
+
+// screenSize is a program's screen size, zero when not known.
+type screenSize struct {
+	width, height atomic.Int64
 }
 
 // Message types for spinner updates.
@@ -54,6 +65,7 @@ func newSpinnerModel(ctx context.Context, w io.Writer, opts ...SpinnerOption) sp
 	m := spinnerModel{
 		spinner: s,
 		glyph:   r,
+		screen:  &screenSize{},
 	}
 	for _, opt := range opts {
 		opt(&m)
@@ -69,6 +81,11 @@ func (m spinnerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case suffixMsg:
 		m.suffix = string(msg)
+		return m, nil
+
+	case tea.WindowSizeMsg:
+		m.screen.width.Store(int64(msg.Width))
+		m.screen.height.Store(int64(msg.Height))
 		return m, nil
 
 	case quitMsg:
@@ -116,6 +133,12 @@ type spinner struct {
 	ctx      context.Context
 	sendQuit func()
 	done     chan struct{} // Closed when tea.Program finishes
+	screen   *screenSize   // The program's screen size; see spinnerModel.
+
+	// mu orders Println against Close: a line sent before the quit is printed
+	// before the program ends, and a line after it waits for the program to end.
+	mu      sync.Mutex
+	closing bool
 }
 
 // Update sends a status message to the spinner.
@@ -126,10 +149,85 @@ func (sp *spinner) Update(msg string) {
 	}
 }
 
+// Println writes line to stderr, followed by a newline, above the spinner. A
+// line written to stderr directly while the spinner runs lands wherever the
+// spinner left the cursor, and the next frame draws over it. While the spinner
+// runs, its program writes line as is, so line is plain text or styled for
+// stderr. Without a running spinner, Println writes line as [LogString] does.
+func (sp *spinner) Println(line string) {
+	sp.mu.Lock()
+	if sp.p != nil && !sp.closing && !sp.ended() {
+		defer sp.mu.Unlock()
+		// The program reads its messages in order and writes a printed line at
+		// once, so the line is out before the quit that Close sends.
+		for _, row := range screenRows(line, int(sp.screen.width.Load()), int(sp.screen.height.Load())) {
+			sp.p.Println(row)
+		}
+		return
+	}
+	sp.mu.Unlock()
+	if sp.p != nil {
+		<-sp.done
+	}
+	LogString(sp.ctx, line)
+}
+
+// screenRows splits line into the prints the program makes of it, one by one,
+// on a screen width columns wide and height rows high. The program counts the
+// rows a print takes to make room for it. Counted short, the spinner is drawn
+// over the print and its text is left in part: the program counts a tab as no
+// columns and a wide character pushed to the next row as fitting, and it can't
+// make room for more rows than the screen has. Such a line goes as one print
+// per row, with tabs expanded and wrapped to the width. Any other line goes as
+// is, so the terminal wraps it softly and a long command or URL copies whole.
+// Widths are counted per rune, as the program does unless the terminal counts
+// graphemes. A size of 0 is not known and leaves lines as they are.
+func screenRows(line string, width, height int) []string {
+	var rows []string
+	for l := range strings.SplitSeq(line, "\n") {
+		// A CRLF line ending would wrap to a row of its own.
+		l = strings.TrimSuffix(l, "\r")
+		if width > 0 {
+			wrapped := ansi.HardwrapWc(expandTabsFromCol(l, 0), width, true)
+			taken := strings.Count(wrapped, "\n") + 1
+			counted := 1
+			if w := ansi.StringWidthWc(l); w > width {
+				counted += (w - 1) / width
+			}
+			if taken != counted || (height > 0 && taken >= height) {
+				l = wrapped
+			}
+		}
+		for row := range strings.SplitSeq(l, "\n") {
+			if row == "" {
+				// The program prints nothing for an empty string. A zero-width
+				// reset gives the empty line LogString would write.
+				row = "\x1b[m"
+			}
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}
+
+// ended reports whether the program has stopped, as it does on its own after a
+// panic, before Close. Its messages are dropped from then on.
+func (sp *spinner) ended() bool {
+	select {
+	case <-sp.done:
+		return true
+	default:
+		return false
+	}
+}
+
 // Close stops the spinner and releases resources.
 // It waits for the spinner to fully terminate before returning.
 // It is safe to call Close multiple times and from multiple goroutines.
 func (sp *spinner) Close() {
+	sp.mu.Lock()
+	sp.closing = true
+	sp.mu.Unlock()
 	sp.sendQuit()
 	// Always wait for termination, even if we weren't the first caller
 	if sp.p != nil {
@@ -168,7 +266,16 @@ func (c *cmdIO) NewSpinner(ctx context.Context, opts ...SpinnerOption) *spinner 
 	}
 	// The window size is set up front because Run renders the first frame
 	// before a sent message lands.
-	teaOpts = append(teaOpts, teaContextOptions(ctx, c.err, c.teaWindowSize)...)
+	size := c.teaWindowSize
+	if size == nil {
+		size = fallbackWindowSize(ctx, c.err)
+	}
+	teaOpts = append(teaOpts, teaContextOptions(ctx, c.err, size)...)
+	// Bubble Tea's first WindowSizeMsg can arrive after the first frame, so
+	// Println starts with the size the program starts with.
+	width, height := teaStartSize(ctx, c.err, size)
+	m.screen.width.Store(int64(width))
+	m.screen.height.Store(int64(height))
 	p := tea.NewProgram(m, teaOpts...)
 
 	// Acquire program slot (queues if another program is running)
@@ -181,6 +288,7 @@ func (c *cmdIO) NewSpinner(ctx context.Context, opts ...SpinnerOption) *spinner 
 		ctx:      ctx,
 		sendQuit: sync.OnceFunc(func() { p.Send(quitMsg{}) }),
 		done:     done,
+		screen:   m.screen,
 	}
 
 	// Start program in background
