@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -105,13 +104,17 @@ func experimentAccessControl(p permission) (ml.ExperimentAccessControlRequest, b
 // directory (and has no default for a service principal). Returns "" if the id
 // doesn't become available in time.
 func resolveSubmittedExperimentID(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run) string {
+	ticker := time.NewTicker(mlflowPermissionPollInterval) //nolint:forbidigo // polls on a fixed cadence within the 2s timeout, so a slow read costs no poll
+	defer ticker.Stop()
 	for {
 		if out := aiRuntimeTaskOutput(ctx, w, run); out != nil && out.MlflowExperimentId != "" {
 			return out.MlflowExperimentId
 		}
 
-		if retry.Sleep(ctx, mlflowPermissionPollInterval) != nil {
+		select {
+		case <-ctx.Done():
 			return ""
+		case <-ticker.C:
 		}
 	}
 }
@@ -134,7 +137,7 @@ func grantExperimentPermissions(ctx context.Context, w *databricks.WorkspaceClie
 	// Bound only the resolution: a not-yet-populated output must never stall the
 	// grant indefinitely, but the UpdatePermissions call below runs on the
 	// caller's context.
-	resolveCtx, cancel := retry.WithTimeout(ctx, mlflowPermissionTimeout)
+	resolveCtx, cancel := context.WithTimeout(ctx, mlflowPermissionTimeout)
 	defer cancel()
 	experimentID := resolveSubmittedExperimentID(resolveCtx, w, run)
 	if experimentID == "" {
