@@ -16,6 +16,7 @@ import (
 
 	"github.com/databricks/cli/cmd/air/recap2026"
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
@@ -459,11 +460,34 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 func loadComputeOptionsForHelp(cmd *cobra.Command, args []string) []computeOption {
 	ctx, cancel := context.WithTimeout(cmd.Context(), computeOptionsHelpTimeout)
 	defer cancel()
+	// Cobra runs help before command I/O is initialized. Bundle diagnostics
+	// still need an error writer if workspace resolution loads a bundle.
+	if !cmdio.HasIO(ctx) {
+		ctx = cmdio.InContext(ctx, cmdio.NewIO(ctx, flags.OutputText, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), "", ""))
+	}
 	cmd.SetContext(root.SkipPrompt(ctx))
 
 	if !cmdctx.HasWorkspaceClient(cmd.Context()) {
 		if err := root.MustWorkspaceClient(cmd, args); err != nil {
-			cmd.PrintErrf("Warning: couldn't resolve a workspace to list accelerator types: %v\n", err)
+			const workspaceWarning = "Warning: couldn't resolve a workspace to list available accelerator types."
+			switch {
+			case u2m.NeedsLogin(err):
+				cfg := cmdctx.ConfigUsed(cmd.Context())
+				if login := auth.BuildLoginCommandForResolvedConfig(runtime.GOOS, cfg); login != "" {
+					cmd.PrintErrf("%s To sign in, run `%s`.\n", workspaceWarning, login)
+				} else {
+					cmd.PrintErrln(workspaceWarning, "Check the workspace profile or host and sign in again.")
+				}
+			case errors.Is(err, config.ErrCannotConfigureDefault):
+				cmd.PrintErrln(workspaceWarning, "Sign in with `databricks auth login` or select an authenticated profile with -p <profile>.")
+			case errors.Is(err, root.ErrAlreadyPrinted):
+				cmd.PrintErrln(workspaceWarning, "Check the bundle configuration errors above.")
+			default:
+				detail, _, _ := strings.Cut(err.Error(), "\n")
+				// The SDK appends a config dump after the failure message.
+				detail, _, _ = strings.Cut(detail, ". Config: ")
+				cmd.PrintErrln(workspaceWarning, truncate(stripControl(detail), 200))
+			}
 			return nil
 		}
 	}

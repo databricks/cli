@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/libs/auth/u2m"
+	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
@@ -212,6 +213,34 @@ func writeReauthSteps(ctx context.Context, cfg *config.Config, b *strings.Builde
 
 // BuildLoginCommand builds the login command for the given OAuth argument or profile.
 func BuildLoginCommand(ctx context.Context, profile string, arg u2m.OAuthArgument) string {
+	return strings.Join(loginCommandArgs(profile, arg), " ")
+}
+
+// BuildLoginCommandForResolvedConfig builds a shell-quoted login hint using
+// the auth configuration already available to the caller. It skips discovery
+// and returns an empty hint if it cannot safely name the profile or host.
+func BuildLoginCommandForResolvedConfig(goos string, cfg *config.Config) string {
+	var arg u2m.OAuthArgument
+	if cfg.Profile == "" {
+		var err error
+		arg, err = oauthArgumentForConfig(cfg, cfg.AccountID, "")
+		if err != nil {
+			return ""
+		}
+	}
+
+	args := loginCommandArgs(cfg.Profile, arg)
+	for i, value := range args {
+		quoted, ok := shellquote.Arg(goos, value)
+		if !ok {
+			return ""
+		}
+		args[i] = quoted
+	}
+	return strings.Join(args, " ")
+}
+
+func loginCommandArgs(profile string, arg u2m.OAuthArgument) []string {
 	cmd := []string{
 		"databricks",
 		"auth",
@@ -231,7 +260,7 @@ func BuildLoginCommand(ctx context.Context, profile string, arg u2m.OAuthArgumen
 			cmd = append(cmd, "--host", arg.GetWorkspaceHost())
 		}
 	}
-	return strings.Join(cmd, " ")
+	return cmd
 }
 
 // BuildDescribeCommand builds the describe command for the given config.

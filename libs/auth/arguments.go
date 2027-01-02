@@ -49,22 +49,26 @@ func (a AuthArguments) ToOAuthArgument() (u2m.OAuthArgument, error) {
 		_ = cfg.EnsureResolved()
 	}
 
+	return oauthArgumentForConfig(cfg, a.AccountID, a.Profile)
+}
+
+func oauthArgumentForConfig(cfg *config.Config, explicitAccountID, profile string) (u2m.OAuthArgument, error) {
 	host := cfg.CanonicalHostName()
 
 	// Classic accounts.* hosts always use account OAuth.
 	if IsClassicAccountHost(host) {
-		return u2m.NewProfileAccountOAuthArgument(host, cfg.AccountID, a.Profile)
+		return u2m.NewProfileAccountOAuthArgument(host, cfg.AccountID, profile)
 	}
 
-	// Pass a.AccountID (not cfg.AccountID) because EnsureResolved can
+	// Pass explicitAccountID (not cfg.AccountID) because EnsureResolved can
 	// back-fill cfg.AccountID from two sources: the DATABRICKS_ACCOUNT_ID
 	// env var (via ConfigAttributes) and .well-known/databricks-config
 	// discovery (which returns account_id for every host since PR #4809).
 	// Using cfg.AccountID would cause IsSPOG to misroute plain workspace
 	// hosts as SPOG simply because their metadata includes an account_id.
-	if IsSPOG(cfg, a.AccountID) {
-		return u2m.NewProfileUnifiedOAuthArgument(host, cfg.AccountID, a.Profile)
+	if IsSPOG(cfg, explicitAccountID) {
+		return u2m.NewProfileUnifiedOAuthArgument(host, cfg.AccountID, profile)
 	}
 
-	return u2m.NewProfileWorkspaceOAuthArgument(host, a.Profile)
+	return u2m.NewProfileWorkspaceOAuthArgument(host, profile)
 }

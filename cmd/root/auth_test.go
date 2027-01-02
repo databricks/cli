@@ -294,6 +294,7 @@ func TestMustWorkspaceClientRewritesInvalidRefreshTokenForPickedProfile(t *testi
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "A new access token could not be retrieved because the refresh token is invalid")
 	assert.Contains(t, err.Error(), "databricks auth login --profile only-workspace")
+	assert.Equal(t, "only-workspace", cmdctx.ConfigUsed(cmd.Context()).Profile)
 }
 
 // The picker builds the picked profile's config itself, so it must install the transport that

@@ -247,6 +247,93 @@ config.compute.num_accelerators
   Type:     int
   Required: yes
 
+=== accelerator help without a workspace
+
+>>> env -u DATABRICKS_HOST -u DATABRICKS_TOKEN -u DATABRICKS_CONFIG_PROFILE DATABRICKS_CONFIG_FILE=offline.databrickscfg [CLI] air run -h config.compute.accelerator_type > help.stdout 2> help.stderr
+Warning: couldn't resolve a workspace to list available accelerator types. Sign in with `databricks auth login` or select an authenticated profile with -p <profile>.
+config.compute.accelerator_type
+  Which accelerator to run on, e.g. GPU_1xA10. Matched case-sensitively.
+
+  Docs:
+    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#accelerator-types
+    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#accelerator-types
+
+  Type:     string
+  Required: yes
+
+=== accelerator help with an expired workspace login
+
+>>> env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_AUTH_STORAGE=plaintext DATABRICKS_CONFIG_FILE=expired.databrickscfg [CLI] air run -h config.compute.accelerator_type -p expired-workspace > help.stdout 2> help.stderr
+Warning: couldn't resolve a workspace to list available accelerator types. To sign in, run `databricks auth login --profile expired-workspace`.
+config.compute.accelerator_type
+  Which accelerator to run on, e.g. GPU_1xA10. Matched case-sensitively.
+
+  Docs:
+    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#accelerator-types
+    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#accelerator-types
+
+  Type:     string
+  Required: yes
+POST /oidc/v1/token
+
+=== accelerator help when the login profile cannot be quoted
+
+>>> env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_AUTH_STORAGE=plaintext DATABRICKS_CONFIG_FILE=expired.databrickscfg [CLI] air run -h config.compute.accelerator_type -p "expired	workspace" > help.stdout 2> help.stderr
+Warning: couldn't resolve a workspace to list available accelerator types. Check the workspace profile or host and sign in again.
+config.compute.accelerator_type
+  Which accelerator to run on, e.g. GPU_1xA10. Matched case-sensitively.
+
+  Docs:
+    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#accelerator-types
+    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#accelerator-types
+
+  Type:     string
+  Required: yes
+
+=== accelerator help with a host and no login profile
+
+>>> env -u DATABRICKS_TOKEN -u DATABRICKS_CONFIG_PROFILE DATABRICKS_AUTH_TYPE=databricks-cli DATABRICKS_AUTH_STORAGE=plaintext DATABRICKS_CONFIG_FILE=offline.databrickscfg [CLI] air run -h config.compute.accelerator_type > help.stdout 2> help.stderr
+Warning: couldn't resolve a workspace to list available accelerator types. To sign in, run `databricks auth login --host [DATABRICKS_URL]`.
+config.compute.accelerator_type
+  Which accelerator to run on, e.g. GPU_1xA10. Matched case-sensitively.
+
+  Docs:
+    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#accelerator-types
+    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#accelerator-types
+
+  Type:     string
+  Required: yes
+
+=== accelerator help with an unknown profile
+
+>>> env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_CONFIG_FILE=offline.databrickscfg [CLI] air run -h config.compute.accelerator_type -p no-such-profile > help.stdout 2> help.stderr
+Warning: couldn't resolve a workspace to list available accelerator types. resolve: offline.databrickscfg has no no-such-profile profile configured
+config.compute.accelerator_type
+  Which accelerator to run on, e.g. GPU_1xA10. Matched case-sensitively.
+
+  Docs:
+    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#accelerator-types
+    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#accelerator-types
+
+  Type:     string
+  Required: yes
+
+=== accelerator help with bundle configuration errors
+
+>>> withdir broken-bundle [CLI] air run -h config.compute.accelerator_type > help.stdout 2> help.stderr
+Error: multiple targets are marked as default ([TARGETS])
+
+Warning: couldn't resolve a workspace to list available accelerator types. Check the bundle configuration errors above.
+config.compute.accelerator_type
+  Which accelerator to run on, e.g. GPU_1xA10. Matched case-sensitively.
+
+  Docs:
+    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#accelerator-types
+    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#accelerator-types
+
+  Type:     string
+  Required: yes
+
 === code source fields
 
 >>> [CLI] air run -h config.code_source
