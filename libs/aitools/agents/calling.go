@@ -69,34 +69,66 @@ func (t Tooling) String() string {
 // unknown answer does not prompt for an install the agent may already have. The
 // shared skills store is not consulted: it cannot attribute skills.
 // The install hint uses it too, so Claude Code is hinted exactly when it loads
-// no Databricks tooling.
-func (a *Agent) DatabricksTooling(ctx context.Context, pluginRecorded func() bool) Tooling {
-	// An unknown working directory skips the project lookups below.
-	cwd := ""
-	if wd, err := os.Getwd(); err == nil {
-		cwd = resolvePath(wd)
-	}
+// no Databricks tooling. With ToolingSkills it also returns where the skills
+// are: the agent's own skills directory first, then the nearest of the working
+// directory and its parents up to the repository root (see projectDirs).
+func (a *Agent) DatabricksTooling(ctx context.Context, pluginRecorded func() bool) (Tooling, SkillsRoot) {
+	cwd := workingDir()
 	switch {
 	case a.pluginInstalls != nil:
 		if active, _ := a.DatabricksPluginActiveIn(ctx, cwd); active {
-			return ToolingPlugin
+			return ToolingPlugin, SkillsRoot{}
 		}
 	case a.Plugin != nil:
 		if a.PluginConfiguredOrRecorded(ctx, pluginRecorded) {
-			return ToolingPlugin
+			return ToolingPlugin, SkillsRoot{}
 		}
 	}
+	if root, found := a.databricksSkillsRoot(ctx, cwd); found {
+		return ToolingSkills, root
+	}
+	return ToolingNone, SkillsRoot{}
+}
+
+// SkillsRoot is where an agent loads Databricks skills from (see
+// DatabricksTooling).
+type SkillsRoot struct {
+	// Global is true when the skills are in the agent's own skills directory
+	// (SkillsDir).
+	Global bool
+	// ProjectRoot is, when Global is false, the directory whose project skills
+	// directory (ProjectSkillsDir) has them. It is resolved (see resolvePath).
+	ProjectRoot string
+	// Dir is the agent's skills directory that has them: SkillsDir, or
+	// ProjectSkillsDir of ProjectRoot.
+	Dir string
+}
+
+// databricksSkillsRoot returns where DatabricksTooling finds this agent's
+// Databricks skills for a resolved cwd, and false when it finds none; "" skips
+// the project lookup.
+func (a *Agent) databricksSkillsRoot(ctx context.Context, cwd string) (SkillsRoot, bool) {
 	if dir, err := a.SkillsDir(ctx); err == nil && HasDatabricksSkillsIn(dir) {
-		return ToolingSkills
+		return SkillsRoot{Global: true, Dir: dir}, true
 	}
 	if a.SupportsProjectSkills && cwd != "" {
 		for _, dir := range projectDirs(cwd) {
-			if HasDatabricksSkillsIn(a.ProjectSkillsDir(dir)) {
-				return ToolingSkills
+			if skillsDir := a.ProjectSkillsDir(dir); HasDatabricksSkillsIn(skillsDir) {
+				return SkillsRoot{ProjectRoot: dir, Dir: skillsDir}, true
 			}
 		}
 	}
-	return ToolingNone
+	return SkillsRoot{}, false
+}
+
+// workingDir returns the resolved working directory (see resolvePath), or ""
+// when it is unknown, which skips the project lookups.
+func workingDir() string {
+	wd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	return resolvePath(wd)
 }
 
 // PluginConfiguredOrRecorded reports whether an agent without a plugin manifest

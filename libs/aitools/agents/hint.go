@@ -470,7 +470,7 @@ func claudeToolingInstalled(ctx context.Context) bool {
 	}
 	// Claude Code's own manifest decides, so the CLI's install record is never
 	// consulted for it.
-	tooling := claude.DatabricksTooling(ctx, noRecordedPlugin)
+	tooling, _ := claude.DatabricksTooling(ctx, noRecordedPlugin)
 	if tooling == ToolingPlugin {
 		log.Debugf(ctx, "Databricks plugin detected for Claude Code; skipping install hint")
 	}

@@ -402,7 +402,8 @@ func TestDatabricksTooling(t *testing.T) {
 			ctx := env.WithUserHomeDir(t.Context(), home)
 			a := agents.ByName(tc.agent)
 			require.NotNil(t, a)
-			assert.Equal(t, tc.want, a.DatabricksTooling(ctx, func() bool { return tc.recorded }))
+			got, _ := a.DatabricksTooling(ctx, func() bool { return tc.recorded })
+			assert.Equal(t, tc.want, got)
 		})
 	}
 }
@@ -424,7 +425,8 @@ func TestDatabricksToolingClaudePluginInSeveralMarketplaces(t *testing.T) {
 	require.NotNil(t, a)
 	// TestDatabricksPluginVersionAcrossMarketplaces checks that the records of
 	// every marketplace entry are read.
-	assert.Equal(t, agents.ToolingPlugin, a.DatabricksTooling(ctx, func() bool { return false }))
+	got, _ := a.DatabricksTooling(ctx, func() bool { return false })
+	assert.Equal(t, agents.ToolingPlugin, got)
 }
 
 // The CLI install state is not read for agents whose own manifest is
@@ -440,6 +442,108 @@ func TestDatabricksToolingSkipsInstallState(t *testing.T) {
 				t.Error("pluginRecorded called")
 				return true
 			})
+		})
+	}
+}
+
+// TestDatabricksToolingSkillsRoot checks where DatabricksTooling reports the
+// skills it finds.
+func TestDatabricksToolingSkillsRoot(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, home, cwd string)
+		// want returns the expected root, unresolved and without Dir, which the
+		// test derives; nil means none is found.
+		want func(cwd string) *agents.SkillsRoot
+	}{
+		{
+			name:  "nothing installed",
+			setup: func(t *testing.T, home, cwd string) {},
+		},
+		{
+			name: "global skills",
+			setup: func(t *testing.T, home, cwd string) {
+				mkdir(t, home, ".claude", "skills", "databricks-apps")
+			},
+			want: func(string) *agents.SkillsRoot { return &agents.SkillsRoot{Global: true} },
+		},
+		{
+			name: "project skills in the working directory",
+			setup: func(t *testing.T, home, cwd string) {
+				mkdir(t, cwd, ".claude", "skills", "databricks-apps")
+			},
+			want: func(cwd string) *agents.SkillsRoot { return &agents.SkillsRoot{ProjectRoot: cwd} },
+		},
+		{
+			name: "project skills at the repository root, CLI in a subdirectory",
+			setup: func(t *testing.T, home, cwd string) {
+				mkdir(t, cwd, ".claude", "skills", "databricks-apps")
+				mkdir(t, cwd, "jobs", "src")
+				t.Chdir(filepath.Join(cwd, "jobs", "src"))
+			},
+			want: func(cwd string) *agents.SkillsRoot { return &agents.SkillsRoot{ProjectRoot: cwd} },
+		},
+		{
+			name: "global skills come before project skills",
+			setup: func(t *testing.T, home, cwd string) {
+				mkdir(t, home, ".claude", "skills", "databricks-apps")
+				mkdir(t, cwd, ".claude", "skills", "databricks-apps")
+			},
+			want: func(string) *agents.SkillsRoot { return &agents.SkillsRoot{Global: true} },
+		},
+		{
+			name: "project skills above the repository root",
+			setup: func(t *testing.T, home, cwd string) {
+				mkdir(t, cwd, ".claude", "skills", "databricks-apps")
+				// A git worktree's .git is a file; the walk stops there too.
+				writeFile(t, filepath.Join(cwd, "repo", ".git"), "gitdir: elsewhere\n")
+				mkdir(t, cwd, "repo", "jobs")
+				t.Chdir(filepath.Join(cwd, "repo", "jobs"))
+			},
+		},
+		{
+			name: "project skills found through a symlinked working directory",
+			setup: func(t *testing.T, home, cwd string) {
+				mkdir(t, cwd, "repo", ".git")
+				mkdir(t, cwd, "repo", ".claude", "skills", "databricks-apps")
+				mkdir(t, cwd, "repo", "jobs")
+				alias := filepath.Join(cwd, "alias")
+				if err := os.Symlink(filepath.Join(cwd, "repo", "jobs"), alias); err != nil {
+					t.Skipf("cannot create a symlink: %v", err)
+				}
+				// t.Chdir sets PWD, so os.Getwd reports the alias.
+				t.Chdir(alias)
+			},
+			want: func(cwd string) *agents.SkillsRoot {
+				return &agents.SkillsRoot{ProjectRoot: filepath.Join(cwd, "repo")}
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home, cwd := toolingFixture(t)
+			tc.setup(t, home, cwd)
+			ctx := env.WithUserHomeDir(t.Context(), home)
+			a := agents.ByName(agents.NameClaudeCode)
+			require.NotNil(t, a)
+			tooling, got := a.DatabricksTooling(ctx, func() bool { return false })
+			if tc.want == nil {
+				assert.Equal(t, agents.ToolingNone, tooling)
+				assert.Equal(t, agents.SkillsRoot{}, got)
+				return
+			}
+			want := *tc.want(cwd)
+			if want.ProjectRoot != "" {
+				// The root is resolved; on macOS t.TempDir is under a symlinked /var.
+				resolved, err := filepath.EvalSymlinks(want.ProjectRoot)
+				require.NoError(t, err)
+				want.ProjectRoot = resolved
+				want.Dir = filepath.Join(resolved, ".claude", "skills")
+			} else {
+				want.Dir = filepath.Join(home, ".claude", "skills")
+			}
+			assert.Equal(t, agents.ToolingSkills, tooling)
+			assert.Equal(t, want, got)
 		})
 	}
 }

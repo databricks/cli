@@ -116,7 +116,8 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		// Recommend installing Databricks AI tooling to the calling coding agent
 		// when it drives the CLI without the tooling installed (best-effort: a
 		// stderr line and a telemetry event that is uploaded at exit). Only the
-		// global install state is read, as for the calling-agent User-Agent.
+		// global install state is read for the plugin record, as for the
+		// calling-agent User-Agent's aitools-agent segment.
 		slot, _ := ctx.Value(deferredHintKey{}).(*func(failed bool))
 		startAgentHint(ctx, cmd, slot)
 		return nil

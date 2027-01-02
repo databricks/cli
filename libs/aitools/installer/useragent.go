@@ -2,9 +2,13 @@ package installer
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/databricks-sdk-go/useragent"
+	"golang.org/x/mod/semver"
 )
 
 // aiToolsUserAgentKey is the user-agent key for the Databricks AI Tools
@@ -22,6 +26,12 @@ const aiDevKitUserAgentKey = "aidevkit"
 // it gives a per-calling-agent install rate, which the aitools/ pairs cannot:
 // they report plugins of every tool on the machine.
 const callingAgentToolingUserAgentKey = "aitools-agent"
+
+// callingAgentSkillsUserAgentKey is the user-agent key for the release of the
+// raw Databricks skills the calling agent loads, sent with aitools-agent/skills
+// only, so skills freshness can be measured for agents without the plugin.
+// Plugin users report their release in the aitools/ pairs.
+const callingAgentSkillsUserAgentKey = "aitools-skills"
 
 // WithAiToolsInUserAgent adds one aitools/<tool>_<version> pair to the user
 // agent for each coding tool that has the Databricks plugin installed, e.g.
@@ -55,16 +65,102 @@ func WithAiDevKitInUserAgent(ctx context.Context) context.Context {
 }
 
 // WithCallingAgentToolingInUserAgent adds "aitools-agent/<plugin|skills|none>"
-// for the registry agent calling the CLI. Nothing is added when no agent is
-// detected, several are, or the CLI cannot install into the agent.
+// for the registry agent calling the CLI, and with skills also
+// "aitools-skills/<release>" (see callingAgentSkillsRelease). Nothing is added
+// when no agent is detected, several are, or the CLI cannot install into the
+// agent.
 func WithCallingAgentToolingInUserAgent(ctx context.Context) context.Context {
 	a := agents.CallingAgent()
 	if a == nil {
 		return ctx
 	}
-	// Only the global state is read: the CLI installs plugins in project scope
-	// only for agents with SupportsProjectPlugin (see mapAgentScope in
-	// cmd/aitools), and those have a manifest reader.
-	tooling := a.DatabricksTooling(ctx, func() bool { return PluginRecorded(ctx, ScopeGlobal, a.Name) })
-	return useragent.InContext(ctx, callingAgentToolingUserAgentKey, tooling.String())
+	// Only the global state is read for the plugin record: the CLI installs
+	// plugins in project scope only for agents with SupportsProjectPlugin (see
+	// mapAgentScope in cmd/aitools), and those have a manifest reader. The
+	// skills release is read from the state of the scope the skills matched.
+	tooling, root := a.DatabricksTooling(ctx, func() bool { return PluginRecorded(ctx, ScopeGlobal, a.Name) })
+	ctx = useragent.InContext(ctx, callingAgentToolingUserAgentKey, tooling.String())
+	if tooling == agents.ToolingSkills {
+		ctx = useragent.InContext(ctx, callingAgentSkillsUserAgentKey, callingAgentSkillsRelease(ctx, root))
+	}
+	return ctx
+}
+
+// callingAgentSkillsRelease returns the release, without the "v", of the
+// Databricks skills the calling agent loads from root: the newest release the
+// file records of the CLI install state give for them (see ownSkillsRelease),
+// read from the global state for the agent's own skills directory and from the
+// project state of the matched project root otherwise. It is "unknown" when no skill there is one
+// that install wrote with a release origin, for example when the skills were
+// placed by hand next to a state written for another agent. The value is a
+// canonical semver, so always one the user agent accepts.
+func callingAgentSkillsRelease(ctx context.Context, root agents.SkillsRoot) string {
+	dir := projectSkillsDirAt(root.ProjectRoot)
+	if root.Global {
+		var err error
+		dir, err = GlobalSkillsDir(ctx)
+		if err != nil {
+			return "unknown"
+		}
+	}
+	release := ownSkillsRelease(root.Dir, dir, loadStateForDetect(ctx, dir))
+	if release == "" {
+		return "unknown"
+	}
+	return DisplaySkillsVersion(release)
+}
+
+// ownSkillsRelease returns the newest release, "v"-prefixed, of the databricks
+// skills in agentDir that install wrote from baseDir, and "" when there are
+// none. A skill counts when agentDir has a copy of it whose files match their
+// records in state, or a link into baseDir whose skill directory there does, so
+// an edited skill or a dangling link does not. Its release is the Origin of its
+// file records, not state.Release, which a later plugin install or a selective
+// skill install for another agent can raise. A counted skill without a release
+// origin (one installed from a branch ref) makes the release unknown: "".
+func ownSkillsRelease(agentDir, baseDir string, state *InstallState) string {
+	if state == nil {
+		return ""
+	}
+	entries, err := os.ReadDir(agentDir)
+	if err != nil {
+		return ""
+	}
+	release := ""
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, "databricks") {
+			continue
+		}
+		entry := filepath.Join(agentDir, name)
+		canonicalDir := filepath.Join(baseDir, name)
+		fi, err := os.Lstat(entry)
+		if err != nil {
+			continue
+		}
+		dir := entry
+		if fi.Mode()&os.ModeSymlink != 0 {
+			if !exposureRemovable(entry, canonicalDir, name, nil) {
+				continue
+			}
+			dir = canonicalDir
+		}
+		if !dirMatchesRecords(dir, name, state) {
+			continue
+		}
+		prefix := name + "/"
+		for path, record := range state.Files {
+			if !strings.HasPrefix(path, prefix) {
+				continue
+			}
+			origin := semver.Canonical("v" + strings.TrimPrefix(record.Origin, "v"))
+			if origin == "" {
+				return ""
+			}
+			if semver.Compare(origin, release) > 0 {
+				release = origin
+			}
+		}
+	}
+	return release
 }
