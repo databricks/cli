@@ -820,10 +820,15 @@ short list if there are several.
    Run `gh pr view <N> --json headRefOid --jq .headRefOid` and compare it
    with `START_HEAD`, so the draft is not written against a stale head. If it
    moved, run `git fetch origin pull/<N>/head`, set
-   `TARGET=$(git rev-parse FETCH_HEAD)`, recompute `BASE` as in section 1,
-   and review the commits after `START_HEAD`. If you do not review them, set
-   `TARGET` back to `START_HEAD`, so `Reviewed at:` names the head the review
-   covers.
+   `TARGET=$(git rev-parse FETCH_HEAD)` and recompute `BASE` as in section 1.
+   Review the diff that section 1 gives for a re-review, with `START_HEAD`
+   as `<reviewed-sha>`: after a merge of main or a rebase, that is the
+   PR-only diff. `START_HEAD` stands in only for that diff, not for the
+   re-review bar in Coverage, so a comment drafted at `START_HEAD` stays
+   when it still holds at the new `TARGET`. Then redo steps 1 to 6 against
+   the new `TARGET`, with line numbers from it. If you do not review the new
+   commits, set `TARGET` back to `START_HEAD`, so `Reviewed at:` names the
+   head the review covers.
 
 ## 5. Output
 
