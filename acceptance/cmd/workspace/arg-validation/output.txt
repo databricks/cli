@@ -55,3 +55,70 @@ Global Flags:
 
 >>> musterr [CLI] alerts-legacy create
 Error: please provide command input in JSON format by specifying the --json flag
+
+=== workspace delete, export and mkdirs require PATH
+
+>>> musterr [CLI] workspace delete
+Error: accepts 1 arg(s), received 0
+
+Usage:
+  databricks workspace delete PATH [flags]
+
+Flags:
+  -h, --help[=true|false]        help for delete
+      --json JSON                either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
+      --recursive[=true|false]   The flag that specifies whether to delete the object recursively.
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+>>> musterr [CLI] workspace export
+Error: accepts 1 arg(s), received 0
+
+Usage:
+  databricks workspace export SOURCE_PATH [flags]
+
+Flags:
+      --file string           Path on the local file system to save exported file at.
+      --format ExportFormat   This specifies the format of the exported file. Supported values: [
+                                AUTO,
+                                DBC,
+                                HTML,
+                                JUPYTER,
+                                RAW,
+                                R_MARKDOWN,
+                                SOURCE,
+                              ]
+  -h, --help[=true|false]     help for export
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+>>> musterr [CLI] workspace mkdirs
+Error: accepts 1 arg(s), received 0
+
+Usage:
+  databricks workspace mkdirs PATH [flags]
+
+Flags:
+  -h, --help[=true|false]   help for mkdirs
+      --json JSON           either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+=== no workspace request was sent
+
+>>> print_requests.py --get //api/2.0/workspace

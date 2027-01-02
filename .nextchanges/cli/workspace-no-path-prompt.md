@@ -1,0 +1,1 @@
+* `databricks workspace delete`, `export` and `mkdirs` without a path now report the missing argument before they authenticate or send any request; `delete` and `mkdirs` used to try listing workspace objects for a picker, which failed with `Path () doesn't start with '/'`. ([#8971](https://github.com/databricks/cli/pull/8971))

@@ -21,7 +21,12 @@ func (m *MethodJSON) HasJSONFlag() bool {
 // when it is missing, with the names that the list method of s returns.
 func (s *ServiceJSON) HasNamePrompt(m *MethodJSON) bool {
 	noPrompt := m.IsCrudCreate || slices.Contains([]string{
+		// The prompts of these workspace commands list with no path, which the API
+		// rejects, and their list maps each path to its object_id, not to the path.
+		"workspace delete",
+		"workspace export",
 		"workspace get-status",
+		"workspace mkdirs",
 		"provider-exchanges get",
 		"provider-exchanges delete",
 		"provider-exchanges delete-listing-from-exchange",
