@@ -253,6 +253,7 @@ func resolveLogAttempt(run *jobs.Run, requested int) (int, int64, error) {
 	if len(run.Tasks) == 0 {
 		return 0, 0, nil
 	}
+	run = logStatusTaskRun(run)
 	latest := latestAttemptNumber(run)
 	attempt := requested
 	if attempt < 0 {
