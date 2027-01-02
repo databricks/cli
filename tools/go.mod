@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/klauspost/compress v1.20.5
+	github.com/klauspost/compress v1.21.0
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/mod v0.44.0
 	golang.org/x/tools v0.54.0
