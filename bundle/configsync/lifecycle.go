@@ -16,7 +16,8 @@ import (
 // rules in defaults.yml, to a change, whatever action the plan gave it, and returns nil when
 // nothing is left to sync. The plan action is not enough on its own: it is still an update when
 // the config has an undeployed edit to such a field, or when a resource's OverrideChangeDesc
-// promotes it (a genie space etag). gitSource reports whether the job has git_source.
+// promotes it (a genie space etag). remoteState is the resource as the remote reads back, or nil
+// when unknown: it tells whether a job has git_source and gates rules with when_set.
 //
 // A remote value under ignore_remote_changes (output-only, input-only or backend-managed)
 // is never written back, and neither is a backend default the config does not set. An empty
@@ -28,7 +29,7 @@ import (
 // yet must not get its pinned defaults back. A value both sides hold that the plan reports as a
 // whole, such as a list whose length changed, would lose the ignored fields the config sets in
 // it, so such a change returns errConfigOnlyFields with the change stripped of those fields.
-func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gitSource bool) (*deployplan.ChangeDesc, error) {
+func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, remoteState any) (*deployplan.ChangeDesc, error) {
 	path, err := structpath.ParsePath(fieldPath)
 	if err != nil {
 		return nil, err
@@ -49,11 +50,11 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gi
 		configValue = cd.New
 	}
 
-	var f nestedFieldFilter
+	f := nestedFieldFilter{remoteState: remoteState}
 	for _, rc := range []*dresources.ResourceLifecycleConfig{
 		dresources.GetResourceConfig(resourceType),
 		dresources.GetGeneratedResourceConfig(resourceType),
-		syncRules(resourceType, gitSource),
+		syncRules(resourceType, hasGitSource(remoteState)),
 	} {
 		for _, rule := range rc.IgnoreRemoteChanges {
 			if path.HasPatternPrefix(rule.Field) {
@@ -63,12 +64,14 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gi
 				f.ignored = append(f.ignored, rule.Field)
 			}
 		}
-		if backendDefault && remoteValue != nil && rc.IsBackendDefault(path, remoteValue) {
+		if backendDefault && remoteValue != nil && rc.IsBackendDefault(path, remoteValue, remoteState) {
 			return nil, nil
 		}
-		if cd.New != nil && remoteValue == nil && isEmptyValue(configValue) && isPinnedDefault(rc, path, configValue) {
+		if cd.New != nil && remoteValue == nil && isEmptyValue(configValue) && isPinnedDefault(rc, path, configValue, remoteState) {
 			return nil, nil
 		}
+		// A resource-level rule's when_set is relative to the resource root, which is the
+		// remoteState the filter checks it against.
 		for _, rule := range rc.BackendDefaults {
 			if len(rule.Values) > 0 && isNestedPattern(path, rule.Field) {
 				f.defaults.BackendDefaults = append(f.defaults.BackendDefaults, rule)
@@ -101,11 +104,17 @@ var errConfigOnlyFields = errors.New("replacing it as a whole would drop fields 
 
 // isPinnedDefault reports whether value, the config's value at path, is one of the values a
 // backend default rule of rc pins for it.
-func isPinnedDefault(rc *dresources.ResourceLifecycleConfig, path *structpath.PathNode, value any) bool {
+func isPinnedDefault(rc *dresources.ResourceLifecycleConfig, path *structpath.PathNode, value, remoteState any) bool {
 	pinned := dresources.ResourceLifecycleConfig{BackendDefaults: slices.DeleteFunc(slices.Clone(rc.BackendDefaults), func(rule dresources.BackendDefaultRule) bool {
 		return len(rule.Values) == 0
 	})}
-	return pinned.IsBackendDefault(path, value)
+	return pinned.IsBackendDefault(path, value, remoteState)
+}
+
+// hasGitSource reports whether remoteState is a job with git_source.
+func hasGitSource(remoteState any) bool {
+	job, ok := remoteState.(*dresources.JobRemote)
+	return ok && job != nil && job.GitSource != nil
 }
 
 // isEmptyValue reports whether value, a value the config sets, is false, zero, an empty string
@@ -169,6 +178,8 @@ type nestedFieldFilter struct {
 	defaults dresources.ResourceLifecycleConfig
 	// configFields holds the paths of the fields the config sets in the object.
 	configFields map[string]bool
+	// remoteState is the resource as the remote reads back, for defaults gated with when_set.
+	remoteState any
 }
 
 func (f *nestedFieldFilter) dropFromConfig(path *structpath.PathNode, _ any) bool {
@@ -178,7 +189,7 @@ func (f *nestedFieldFilter) dropFromConfig(path *structpath.PathNode, _ any) boo
 // dropFromRemote keeps a pinned default the config sets, so a config that sets it to another
 // value, such as a schema's owner property set to alice, still reports the change.
 func (f *nestedFieldFilter) dropFromRemote(path *structpath.PathNode, value any) bool {
-	return f.dropFromConfig(path, value) || (!f.configFields[path.String()] && f.defaults.IsBackendDefault(path, value))
+	return f.dropFromConfig(path, value) || (!f.configFields[path.String()] && f.defaults.IsBackendDefault(path, value, f.remoteState))
 }
 
 // addFieldPaths adds to paths the path of each field that value, the normalized value at path,

@@ -108,7 +108,8 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 		name        string
 		resourceKey string
 		path        string
-		gitSource   bool
+		// remoteState is the resource as the remote reads back.
+		remoteState any
 		cd          *deployplan.ChangeDesc
 		want        *ConfigChangeDesc
 	}{
@@ -217,7 +218,7 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			name:        "workspace notebook task added in the UI to a job with git_source",
 			resourceKey: "resources.jobs.my_job",
 			path:        "tasks[task_key='new']",
-			gitSource:   true,
+			remoteState: &dresources.JobRemote{GitSource: &jobs.GitSource{}},
 			cd: &deployplan.ChangeDesc{Action: deployplan.Update, Remote: map[string]any{
 				"task_key":      "new",
 				"notebook_task": map[string]any{"notebook_path": "/nb", "source": "WORKSPACE"},
@@ -764,6 +765,7 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			name:        "cluster custom_tags added in the UI next to the single-node default",
 			resourceKey: "resources.clusters.my_cluster",
 			path:        "custom_tags",
+			remoteState: &dresources.ClusterRemote{IsSingleNode: true},
 			cd: &deployplan.ChangeDesc{Action: deployplan.Update, Remote: map[string]any{
 				"ResourceClass": "SingleNode",
 				"team":          "data",
@@ -771,9 +773,23 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			want: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"team": "data"}},
 		},
 		{
+			// On a cluster that is not single node, the tag is the user's, such as a switch to
+			// legacy single node in the UI.
+			name:        "cluster single-node tag added in the UI to a cluster that is not single node",
+			resourceKey: "resources.clusters.my_cluster",
+			path:        "custom_tags",
+			remoteState: &dresources.ClusterRemote{},
+			cd: &deployplan.ChangeDesc{Action: deployplan.Update, Remote: map[string]any{
+				"ResourceClass": "SingleNode",
+				"team":          "data",
+			}},
+			want: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"ResourceClass": "SingleNode", "team": "data"}},
+		},
+		{
 			name:        "cluster custom_tags saved by an earlier sync and changed in the UI",
 			resourceKey: "resources.clusters.my_cluster",
 			path:        "custom_tags",
+			remoteState: &dresources.ClusterRemote{IsSingleNode: true},
 			cd: &deployplan.ChangeDesc{
 				Action: deployplan.Update,
 				New:    map[string]any{"team": "data"},
@@ -826,7 +842,7 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := convertPlanChange(tt.resourceKey, tt.path, tt.cd, "", "", tt.gitSource)
+			got, err := convertPlanChange(tt.resourceKey, tt.path, tt.cd, "", "", tt.remoteState)
 			require.NoError(t, err)
 			if got != nil {
 				got.LocalEdit = false
@@ -856,7 +872,7 @@ func TestApplyLifecycleBracketIgnoreRuleOnPlainKey(t *testing.T) {
 		Old:    map[string]any{"team": "data"},
 		New:    map[string]any{"team": "data"},
 		Remote: map[string]any{"cost_center": "42"},
-	}, false)
+	}, nil)
 	assert.ErrorIs(t, err, errConfigOnlyFields)
 }
 
@@ -1541,7 +1557,7 @@ func TestConvertPlanChangeKeepsPolicyGatedAdditions(t *testing.T) {
 	for _, reason := range []string{deployplan.ReasonRemoteAddition, deployplan.ReasonSetByPolicy} {
 		t.Run(reason, func(t *testing.T) {
 			cd := &deployplan.ChangeDesc{Action: deployplan.Skip, Reason: reason, Remote: "/Volumes/c/s/v/init.sh"}
-			got, err := convertPlanChange("resources.jobs.my_job", "job_clusters[job_cluster_key='c'].new_cluster.init_scripts[1].volumes.destination", cd, "", "", false)
+			got, err := convertPlanChange("resources.jobs.my_job", "job_clusters[job_cluster_key='c'].new_cluster.init_scripts[1].volumes.destination", cd, "", "", nil)
 			require.NoError(t, err)
 			require.NotNil(t, got)
 			assert.Equal(t, OperationAdd, got.Operation)

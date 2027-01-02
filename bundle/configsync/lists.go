@@ -39,7 +39,7 @@ type elementEdits struct {
 // element they precede. It reports false when the value is not a list, an element moved, or
 // the remote cannot tell which element was removed, added or changed, or an added one cannot be
 // written.
-func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, namePrefix string, gitSource bool) ([]elementChange, bool, error) {
+func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, namePrefix string, remoteState any) ([]elementChange, bool, error) {
 	newValue, err := normalizeValue(cd.New)
 	if err != nil {
 		return nil, false, err
@@ -63,7 +63,7 @@ func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, n
 		element := structpath.NewIndex(listPath, i)
 		edits[i] = make([]elementEdits, len(remote))
 		for j := range remote {
-			edits[i][j], err = editElement(resourceKey, element, config[i], remote[j], owner, namePrefix, gitSource)
+			edits[i][j], err = editElement(resourceKey, element, config[i], remote[j], owner, namePrefix, remoteState)
 			if err != nil {
 				return nil, false, err
 			}
@@ -147,7 +147,7 @@ func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, n
 			if takesPlaintextCredential(resourceKey, structpath.NewIndex(listPath, i), remote[j]) {
 				return nil, false, nil
 			}
-			change, err := convertPlanChange(resourceKey, elementPath, &deployplan.ChangeDesc{Action: deployplan.Update, Remote: remote[j]}, owner, namePrefix, gitSource)
+			change, err := convertPlanChange(resourceKey, elementPath, &deployplan.ChangeDesc{Action: deployplan.Update, Remote: remote[j]}, owner, namePrefix, remoteState)
 			if err != nil {
 				return nil, false, err
 			}
@@ -299,11 +299,11 @@ func countValues(value any) int {
 
 // editElement returns the changes that turn config, a config element at path, into remote,
 // with the lifecycle rules applied to each, as the plan would report them.
-func editElement(resourceKey string, path *structpath.PathNode, config, remote any, owner, namePrefix string, gitSource bool) (elementEdits, error) {
+func editElement(resourceKey string, path *structpath.PathNode, config, remote any, owner, namePrefix string, remoteState any) (elementEdits, error) {
 	var edits elementEdits
 	namePath := structpath.NewStringKey(path, "name").String()
 	err := diffNormalized(path, config, remote, func(path *structpath.PathNode, config, remote any) error {
-		change, err := convertPlanChange(resourceKey, path.String(), &deployplan.ChangeDesc{Action: deployplan.Update, Old: config, New: config, Remote: remote}, owner, namePrefix, gitSource)
+		change, err := convertPlanChange(resourceKey, path.String(), &deployplan.ChangeDesc{Action: deployplan.Update, Old: config, New: config, Remote: remote}, owner, namePrefix, remoteState)
 		if change != nil && change.Operation == OperationReplace && path.String() == namePath {
 			edits.renamed = true
 		}

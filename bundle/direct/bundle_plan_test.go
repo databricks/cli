@@ -188,7 +188,7 @@ func TestShouldSkipBackendDefault_ManagedPropertiesOnly(t *testing.T) {
 				Old:    nil,
 				New:    nil,
 				Remote: tt.remote,
-			})
+			}, nil)
 
 			assert.Equal(t, tt.expected, ok)
 			if tt.expected {
@@ -710,7 +710,7 @@ func TestShouldSkipBackendDefault_MapDriftUsesBracketKeys(t *testing.T) {
 
 	reason, ok := shouldSkipBackendDefault(cfg, path, &deployplan.ChangeDesc{
 		Remote: map[string]string{"simple": "v"},
-	})
+	}, nil)
 	assert.True(t, ok)
 	assert.Equal(t, deployplan.ReasonBackendDefault, reason)
 }

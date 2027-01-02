@@ -50,24 +50,30 @@ func TouchesSensitiveField(rules []FieldRule, path *structpath.PathNode) bool {
 
 // BackendDefaultRule represents a field that may be set by the backend as a default.
 // When old and new are nil but remote is set, and the field matches, the change is skipped.
-// If Values is non-empty, the remote value must match one of the allowed values.
+// If Values is non-empty, the remote value must match one of the allowed values. If WhenSet is
+// set, the rule applies only while that path, from the same root as Field, is set and non-zero
+// in the remote, such as the single-node settings, which the backend adds only to a cluster
+// that reads back with is_single_node.
 type BackendDefaultRule struct {
-	Field  *structpath.PatternNode `yaml:"field"`
-	Values []json.RawMessage       `yaml:"values,omitempty"`
+	Field   *structpath.PatternNode `yaml:"field"`
+	Values  []json.RawMessage       `yaml:"values,omitempty"`
+	WhenSet *structpath.PathNode    `yaml:"when_set,omitempty"`
 }
 
 // UnmarshalYAML implements custom YAML unmarshaling for BackendDefaultRule.
 // Values are parsed from native YAML types and stored as JSON bytes.
 func (b *BackendDefaultRule) UnmarshalYAML(unmarshal func(any) error) error {
 	type helper struct {
-		Field  *structpath.PatternNode `yaml:"field"`
-		Values []any                   `yaml:"values,omitempty"`
+		Field   *structpath.PatternNode `yaml:"field"`
+		Values  []any                   `yaml:"values,omitempty"`
+		WhenSet *structpath.PathNode    `yaml:"when_set,omitempty"`
 	}
 	var h helper
 	if err := unmarshal(&h); err != nil {
 		return err
 	}
 	b.Field = h.Field
+	b.WhenSet = h.WhenSet
 	for _, v := range h.Values {
 		raw, err := json.Marshal(v)
 		if err != nil {
@@ -84,14 +90,21 @@ func (c *ResourceLifecycleConfig) ProvidedIDRules() []FieldRule {
 }
 
 // IsBackendDefault reports whether remote, the remote value at path, matches any of
-// the backend-default rules (and the rule's allowed values, if specified).
-func (c *ResourceLifecycleConfig) IsBackendDefault(path *structpath.PathNode, remote any) bool {
-	return isBackendDefault(c.BackendDefaults, path, remote)
+// the backend-default rules (and the rule's allowed values, if specified). remoteState is the
+// resource as the remote reads back, for the rules' WhenSet; nil when unknown, which makes no
+// value a backend default under a gated rule.
+func (c *ResourceLifecycleConfig) IsBackendDefault(path *structpath.PathNode, remote, remoteState any) bool {
+	return isBackendDefault(c.BackendDefaults, path, remote, remoteState)
 }
 
-func isBackendDefault(rules []BackendDefaultRule, path *structpath.PathNode, remote any) bool {
+// isBackendDefault matches remote at path against rules, whose fields and gates are relative to
+// root, the remote object they apply to.
+func isBackendDefault(rules []BackendDefaultRule, path *structpath.PathNode, remote, root any) bool {
 	for _, rule := range rules {
 		if !path.HasPatternPrefix(rule.Field) {
+			continue
+		}
+		if rule.WhenSet != nil && !isSetIn(root, rule.WhenSet) {
 			continue
 		}
 		if len(rule.Values) == 0 {
@@ -136,27 +149,27 @@ func matchesAllowedValue(remote any, values []json.RawMessage) bool {
 // Field is a prefix pattern selecting the object (omitted = the resource root); WhenSet is a
 // path within that object, relative to it, whose value gates the rule. BackendDefaults holds
 // the values the backend adds to the object only while WhenSet is set, with fields relative
-// to the object; only a policy_id gate reads them. With BackendDefaultsWhenSet, they apply
-// only while that path is also set in the remote object, such as the single-node settings,
-// which the backend adds only to a cluster spec that reads back with is_single_node.
+// to the object; only a policy_id gate reads them. A BackendDefaults rule's own WhenSet is
+// relative to the object too and read from the remote object, such as the single-node
+// settings, which the backend adds only to a cluster spec that reads back with is_single_node.
 type RemoteAdditionRule struct {
-	Field                  *structpath.PatternNode `yaml:"field"`
-	WhenSet                *structpath.PathNode    `yaml:"when_set"`
-	BackendDefaults        []BackendDefaultRule    `yaml:"backend_defaults,omitempty"`
-	BackendDefaultsWhenSet *structpath.PathNode    `yaml:"backend_defaults_when_set,omitempty"`
+	Field           *structpath.PatternNode `yaml:"field"`
+	WhenSet         *structpath.PathNode    `yaml:"when_set"`
+	BackendDefaults []BackendDefaultRule    `yaml:"backend_defaults,omitempty"`
 }
 
 // IsBackendDefault reports whether remote, the remote value at relPath within the object, is
 // one of the rule's BackendDefaults. remoteObject is the object as the remote reads back, for
-// BackendDefaultsWhenSet; nil when unknown, which makes no value a backend default under it.
+// their WhenSet; nil when unknown, which makes no value a backend default under a gated rule.
 func (r RemoteAdditionRule) IsBackendDefault(relPath *structpath.PathNode, remote, remoteObject any) bool {
-	if r.BackendDefaultsWhenSet != nil {
-		set, err := structaccess.Get(remoteObject, r.BackendDefaultsWhenSet)
-		if err != nil || set == nil || reflect.ValueOf(set).IsZero() {
-			return false
-		}
-	}
-	return isBackendDefault(r.BackendDefaults, relPath, remote)
+	return isBackendDefault(r.BackendDefaults, relPath, remote, remoteObject)
+}
+
+// isSetIn reports whether path holds a non-zero value in root. An explicit false is zero, so
+// a cluster that reads back is_single_node: false is not single node.
+func isSetIn(root any, path *structpath.PathNode) bool {
+	value, err := structaccess.Get(root, path)
+	return err == nil && value != nil && !reflect.ValueOf(value).IsZero()
 }
 
 // ResourceLifecycleConfig defines lifecycle behavior for a resource type.
