@@ -43,7 +43,9 @@ A system schema is a schema that lives within the system catalog. A system
 
 	// Add methods
 	cmd.AddCommand(newDisable(ctx))
-	cmd.AddCommand(newEnable(ctx))
+	enableCmd := newEnable(ctx)
+	root.RegisterGenerateSkeleton[catalog.EnableRequest](enableCmd)
+	cmd.AddCommand(enableCmd)
 	cmd.AddCommand(newList(ctx))
 
 	// Apply optional overrides to this command.

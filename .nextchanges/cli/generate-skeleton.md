@@ -1,0 +1,1 @@
+* Add `--generate-skeleton[=full|required]` to generate fillable JSON request bodies offline. ([#5407](https://github.com/databricks/cli/pull/5407), [#9316](https://github.com/databricks/cli/pull/9316))

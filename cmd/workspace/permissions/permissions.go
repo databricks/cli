@@ -69,8 +69,12 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	// Add methods
 	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newGetPermissionLevels(ctx))
-	cmd.AddCommand(newSet(ctx))
-	cmd.AddCommand(newUpdate(ctx))
+	setCmd := newSet(ctx)
+	root.RegisterGenerateSkeleton[iam.SetObjectPermissions](setCmd)
+	cmd.AddCommand(setCmd)
+	updateCmd := newUpdate(ctx)
+	root.RegisterGenerateSkeleton[iam.UpdateObjectPermissions](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

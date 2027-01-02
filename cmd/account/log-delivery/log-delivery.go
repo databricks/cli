@@ -102,10 +102,14 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[billing.WrappedCreateLogDeliveryConfiguration](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newPatchStatus())
+	patchStatusCmd := newPatchStatus()
+	root.RegisterGenerateSkeleton[billing.UpdateLogDeliveryConfigurationStatusRequest](patchStatusCmd)
+	cmd.AddCommand(patchStatusCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

@@ -43,7 +43,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newMigratePermissions(ctx))
+	migratePermissionsCmd := newMigratePermissions(ctx)
+	root.RegisterGenerateSkeleton[iam.MigratePermissionsRequest](migratePermissionsCmd)
+	cmd.AddCommand(migratePermissionsCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

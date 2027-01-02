@@ -45,10 +45,18 @@ External Lineage APIs enable defining and managing lineage relationships
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateExternalLineageRelationship())
-	cmd.AddCommand(newDeleteExternalLineageRelationship())
-	cmd.AddCommand(newListExternalLineageRelationships())
-	cmd.AddCommand(newUpdateExternalLineageRelationship())
+	createExternalLineageRelationshipCmd := newCreateExternalLineageRelationship()
+	root.RegisterGenerateSkeleton[catalog.CreateRequestExternalLineage](createExternalLineageRelationshipCmd)
+	cmd.AddCommand(createExternalLineageRelationshipCmd)
+	deleteExternalLineageRelationshipCmd := newDeleteExternalLineageRelationship()
+	root.RegisterGenerateSkeleton[catalog.DeleteExternalLineageRelationshipRequest](deleteExternalLineageRelationshipCmd)
+	cmd.AddCommand(deleteExternalLineageRelationshipCmd)
+	listExternalLineageRelationshipsCmd := newListExternalLineageRelationships()
+	root.RegisterGenerateSkeleton[catalog.ListExternalLineageRelationshipsRequest](listExternalLineageRelationshipsCmd)
+	cmd.AddCommand(listExternalLineageRelationshipsCmd)
+	updateExternalLineageRelationshipCmd := newUpdateExternalLineageRelationship()
+	root.RegisterGenerateSkeleton[catalog.UpdateRequestExternalLineage](updateExternalLineageRelationshipCmd)
+	cmd.AddCommand(updateExternalLineageRelationshipCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

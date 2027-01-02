@@ -45,12 +45,16 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreatePrivateNetworkGateway())
+	createPrivateNetworkGatewayCmd := newCreatePrivateNetworkGateway()
+	root.RegisterGenerateSkeleton[networking.PrivateNetworkGateway](createPrivateNetworkGatewayCmd)
+	cmd.AddCommand(createPrivateNetworkGatewayCmd)
 	cmd.AddCommand(newDeletePrivateNetworkGateway())
 	cmd.AddCommand(newGetPrivateNetworkGateway())
 	cmd.AddCommand(newGetPrivateNetworkGatewayOperation())
 	cmd.AddCommand(newListPrivateNetworkGateways())
-	cmd.AddCommand(newUpdatePrivateNetworkGateway())
+	updatePrivateNetworkGatewayCmd := newUpdatePrivateNetworkGateway()
+	root.RegisterGenerateSkeleton[networking.PrivateNetworkGateway](updatePrivateNetworkGatewayCmd)
+	cmd.AddCommand(updatePrivateNetworkGatewayCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

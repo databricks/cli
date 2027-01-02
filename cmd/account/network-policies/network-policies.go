@@ -44,11 +44,15 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateNetworkPolicyRpc(ctx))
+	createNetworkPolicyRpcCmd := newCreateNetworkPolicyRpc(ctx)
+	root.RegisterGenerateSkeleton[settings.AccountNetworkPolicy](createNetworkPolicyRpcCmd)
+	cmd.AddCommand(createNetworkPolicyRpcCmd)
 	cmd.AddCommand(newDeleteNetworkPolicyRpc(ctx))
 	cmd.AddCommand(newGetNetworkPolicyRpc(ctx))
 	cmd.AddCommand(newListNetworkPoliciesRpc(ctx))
-	cmd.AddCommand(newUpdateNetworkPolicyRpc(ctx))
+	updateNetworkPolicyRpcCmd := newUpdateNetworkPolicyRpc(ctx)
+	root.RegisterGenerateSkeleton[settings.AccountNetworkPolicy](updateNetworkPolicyRpcCmd)
+	cmd.AddCommand(updateNetworkPolicyRpcCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

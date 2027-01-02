@@ -51,17 +51,27 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newAssign(ctx))
-	cmd.AddCommand(newCreate(ctx))
+	assignCmd := newAssign(ctx)
+	root.RegisterGenerateSkeleton[catalog.CreateMetastoreAssignment](assignCmd)
+	cmd.AddCommand(assignCmd)
+	createCmd := newCreate(ctx)
+	root.RegisterGenerateSkeleton[catalog.CreateMetastore](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newCurrent(ctx))
 	cmd.AddCommand(newDelete(ctx))
 	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newList())
 	cmd.AddCommand(newSummary(ctx))
 	cmd.AddCommand(newUnassign(ctx))
-	cmd.AddCommand(newUndropMetastoreById(ctx))
-	cmd.AddCommand(newUpdate(ctx))
-	cmd.AddCommand(newUpdateAssignment(ctx))
+	undropMetastoreByIdCmd := newUndropMetastoreById(ctx)
+	root.RegisterGenerateSkeleton[catalog.UndropMetastoreByIdRequest](undropMetastoreByIdCmd)
+	cmd.AddCommand(undropMetastoreByIdCmd)
+	updateCmd := newUpdate(ctx)
+	root.RegisterGenerateSkeleton[catalog.UpdateMetastore](updateCmd)
+	cmd.AddCommand(updateCmd)
+	updateAssignmentCmd := newUpdateAssignment(ctx)
+	root.RegisterGenerateSkeleton[catalog.UpdateMetastoreAssignment](updateAssignmentCmd)
+	cmd.AddCommand(updateAssignmentCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

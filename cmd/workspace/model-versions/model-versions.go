@@ -48,7 +48,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newGetByAlias(ctx))
 	cmd.AddCommand(newList(ctx))
-	cmd.AddCommand(newUpdate(ctx))
+	updateCmd := newUpdate(ctx)
+	root.RegisterGenerateSkeleton[catalog.UpdateModelVersionRequest](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

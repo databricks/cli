@@ -48,12 +48,18 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate(ctx))
+	createCmd := newCreate(ctx)
+	root.RegisterGenerateSkeleton[iam.CreateAccountUserRequest](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete(ctx))
 	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newList(ctx))
-	cmd.AddCommand(newPatch(ctx))
-	cmd.AddCommand(newUpdate(ctx))
+	patchCmd := newPatch(ctx)
+	root.RegisterGenerateSkeleton[iam.PatchAccountUserRequest](patchCmd)
+	cmd.AddCommand(patchCmd)
+	updateCmd := newUpdate(ctx)
+	root.RegisterGenerateSkeleton[iam.UpdateAccountUserRequest](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

@@ -24,9 +24,10 @@ Usage:
   databricks notification-destinations update ID [flags]
 
 Flags:
-      --display-name string   The display name for the notification destination.
-  -h, --help[=true|false]     help for update
-      --json JSON             either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
+      --display-name string             The display name for the notification destination.
+      --generate-skeleton mode[=full]   Print a JSON template and exit without authentication (full includes every field you can set; required includes only fields the request type never omits; the API may require more).
+  -h, --help[=true|false]               help for update
+      --json JSON                       either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
 
 Global Flags:
       --debug[=true|false]   enable debug logging

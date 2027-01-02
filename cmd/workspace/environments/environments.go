@@ -46,15 +46,21 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateWorkspaceBaseEnvironment())
+	createWorkspaceBaseEnvironmentCmd := newCreateWorkspaceBaseEnvironment()
+	root.RegisterGenerateSkeleton[environments.WorkspaceBaseEnvironment](createWorkspaceBaseEnvironmentCmd)
+	cmd.AddCommand(createWorkspaceBaseEnvironmentCmd)
 	cmd.AddCommand(newDeleteWorkspaceBaseEnvironment())
 	cmd.AddCommand(newGetDefaultWorkspaceBaseEnvironment())
 	cmd.AddCommand(newGetOperation())
 	cmd.AddCommand(newGetWorkspaceBaseEnvironment())
 	cmd.AddCommand(newListWorkspaceBaseEnvironments())
 	cmd.AddCommand(newRefreshWorkspaceBaseEnvironment())
-	cmd.AddCommand(newUpdateDefaultWorkspaceBaseEnvironment())
-	cmd.AddCommand(newUpdateWorkspaceBaseEnvironment())
+	updateDefaultWorkspaceBaseEnvironmentCmd := newUpdateDefaultWorkspaceBaseEnvironment()
+	root.RegisterGenerateSkeleton[environments.DefaultWorkspaceBaseEnvironment](updateDefaultWorkspaceBaseEnvironmentCmd)
+	cmd.AddCommand(updateDefaultWorkspaceBaseEnvironmentCmd)
+	updateWorkspaceBaseEnvironmentCmd := newUpdateWorkspaceBaseEnvironment()
+	root.RegisterGenerateSkeleton[environments.WorkspaceBaseEnvironment](updateWorkspaceBaseEnvironmentCmd)
+	cmd.AddCommand(updateWorkspaceBaseEnvironmentCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

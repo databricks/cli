@@ -37,11 +37,15 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateTagAssignment())
+	createTagAssignmentCmd := newCreateTagAssignment()
+	root.RegisterGenerateSkeleton[tags.TagAssignment](createTagAssignmentCmd)
+	cmd.AddCommand(createTagAssignmentCmd)
 	cmd.AddCommand(newDeleteTagAssignment())
 	cmd.AddCommand(newGetTagAssignment())
 	cmd.AddCommand(newListTagAssignments())
-	cmd.AddCommand(newUpdateTagAssignment())
+	updateTagAssignmentCmd := newUpdateTagAssignment()
+	root.RegisterGenerateSkeleton[tags.TagAssignment](updateTagAssignmentCmd)
+	cmd.AddCommand(updateTagAssignmentCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

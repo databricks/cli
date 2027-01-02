@@ -44,11 +44,15 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreatePolicy())
+	createPolicyCmd := newCreatePolicy()
+	root.RegisterGenerateSkeleton[catalog.PolicyInfo](createPolicyCmd)
+	cmd.AddCommand(createPolicyCmd)
 	cmd.AddCommand(newDeletePolicy())
 	cmd.AddCommand(newGetPolicy())
 	cmd.AddCommand(newListPolicies())
-	cmd.AddCommand(newUpdatePolicy())
+	updatePolicyCmd := newUpdatePolicy()
+	root.RegisterGenerateSkeleton[catalog.PolicyInfo](updatePolicyCmd)
+	cmd.AddCommand(updatePolicyCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

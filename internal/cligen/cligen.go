@@ -61,8 +61,8 @@ func writeGitAttributes(dir string, files []string) error {
 }
 
 // Generate reads the cli.json spec at jsonPath and climod's cli.json at climodPath,
-// and writes the command stubs and the coverage file under targetDir. It returns the
-// list of files written (relative to targetDir).
+// and writes the command stubs, the coverage file and skeletonOutputOnlyFile under
+// targetDir. It returns the list of files written (relative to targetDir).
 func Generate(jsonPath, climodPath, targetDir string) ([]string, error) {
 	doc, err := clijson.Parse(jsonPath)
 	if err != nil {
@@ -133,9 +133,17 @@ func Generate(jsonPath, climodPath, targetDir string) ([]string, error) {
 	}
 	filenames = append(filenames, coverageFile)
 
+	mappings[skeletonOutputOnlyFile], err = renderSkeletonOutputOnly(doc.Schemas)
+	if err != nil {
+		return nil, fmt.Errorf("render %s: %w", skeletonOutputOnlyFile, err)
+	}
+
 	for _, out := range slices.Sorted(maps.Keys(mappings)) {
-		err := os.WriteFile(filepath.Join(targetDir, out), mappings[out], 0o644)
-		if err != nil {
+		path := filepath.Join(targetDir, out)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(path, mappings[out], 0o644); err != nil {
 			return nil, err
 		}
 		filenames = append(filenames, out)

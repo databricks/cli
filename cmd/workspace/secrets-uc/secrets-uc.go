@@ -46,11 +46,15 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateSecret())
+	createSecretCmd := newCreateSecret()
+	root.RegisterGenerateSkeleton[catalog.Secret](createSecretCmd)
+	cmd.AddCommand(createSecretCmd)
 	cmd.AddCommand(newDeleteSecret())
 	cmd.AddCommand(newGetSecret())
 	cmd.AddCommand(newListSecrets())
-	cmd.AddCommand(newUpdateSecret())
+	updateSecretCmd := newUpdateSecret()
+	root.RegisterGenerateSkeleton[catalog.Secret](updateSecretCmd)
+	cmd.AddCommand(updateSecretCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

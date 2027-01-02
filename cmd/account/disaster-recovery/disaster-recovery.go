@@ -39,17 +39,27 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateFailoverGroup())
-	cmd.AddCommand(newCreateStableUrl())
+	createFailoverGroupCmd := newCreateFailoverGroup()
+	root.RegisterGenerateSkeleton[disasterrecovery.FailoverGroup](createFailoverGroupCmd)
+	cmd.AddCommand(createFailoverGroupCmd)
+	createStableUrlCmd := newCreateStableUrl()
+	root.RegisterGenerateSkeleton[disasterrecovery.StableUrl](createStableUrlCmd)
+	cmd.AddCommand(createStableUrlCmd)
 	cmd.AddCommand(newDeleteFailoverGroup())
 	cmd.AddCommand(newDeleteStableUrl())
-	cmd.AddCommand(newFailoverFailoverGroup())
+	failoverFailoverGroupCmd := newFailoverFailoverGroup()
+	root.RegisterGenerateSkeleton[disasterrecovery.FailoverFailoverGroupRequest](failoverFailoverGroupCmd)
+	cmd.AddCommand(failoverFailoverGroupCmd)
 	cmd.AddCommand(newGetFailoverGroup())
 	cmd.AddCommand(newGetStableUrl())
 	cmd.AddCommand(newListFailoverGroups())
 	cmd.AddCommand(newListStableUrls())
-	cmd.AddCommand(newRefreshAssetReplicationConfig())
-	cmd.AddCommand(newUpdateFailoverGroup())
+	refreshAssetReplicationConfigCmd := newRefreshAssetReplicationConfig()
+	root.RegisterGenerateSkeleton[disasterrecovery.RefreshAssetReplicationConfigRequest](refreshAssetReplicationConfigCmd)
+	cmd.AddCommand(refreshAssetReplicationConfigCmd)
+	updateFailoverGroupCmd := newUpdateFailoverGroup()
+	root.RegisterGenerateSkeleton[disasterrecovery.FailoverGroup](updateFailoverGroupCmd)
+	cmd.AddCommand(updateFailoverGroupCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

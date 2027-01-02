@@ -46,12 +46,18 @@ Groups simplify identity management, making it easier to assign access to
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate(ctx))
+	createCmd := newCreate(ctx)
+	root.RegisterGenerateSkeleton[iam.CreateGroupRequest](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete(ctx))
 	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newList(ctx))
-	cmd.AddCommand(newPatch(ctx))
-	cmd.AddCommand(newUpdate(ctx))
+	patchCmd := newPatch(ctx)
+	root.RegisterGenerateSkeleton[iam.PatchGroupRequest](patchCmd)
+	cmd.AddCommand(patchCmd)
+	updateCmd := newUpdate(ctx)
+	root.RegisterGenerateSkeleton[iam.UpdateGroupRequest](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

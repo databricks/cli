@@ -40,11 +40,15 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateCatalogConfig())
+	createCatalogConfigCmd := newCreateCatalogConfig()
+	root.RegisterGenerateSkeleton[dataclassification.CatalogConfig](createCatalogConfigCmd)
+	cmd.AddCommand(createCatalogConfigCmd)
 	cmd.AddCommand(newDeleteCatalogConfig())
 	cmd.AddCommand(newGetCatalogConfig())
 	cmd.AddCommand(newRescanCatalog())
-	cmd.AddCommand(newUpdateCatalogConfig())
+	updateCatalogConfigCmd := newUpdateCatalogConfig()
+	root.RegisterGenerateSkeleton[dataclassification.CatalogConfig](updateCatalogConfigCmd)
+	cmd.AddCommand(updateCatalogConfigCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

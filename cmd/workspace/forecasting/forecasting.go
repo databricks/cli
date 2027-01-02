@@ -42,7 +42,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateExperiment())
+	createExperimentCmd := newCreateExperiment()
+	root.RegisterGenerateSkeleton[ml.CreateForecastingExperimentRequest](createExperimentCmd)
+	cmd.AddCommand(createExperimentCmd)
 	cmd.AddCommand(newGetExperiment())
 
 	// Apply optional overrides to this command.

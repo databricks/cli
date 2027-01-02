@@ -105,6 +105,7 @@ Flags:
       --compute-type AppComputeType              The kind of compute the app asks for. Supported values: [LIQUID, PROVISIONED]
       --description string                       The description of the app.
       --forward-user-access-token[=true|false]   Forward the user's access token to the app.
+      --generate-skeleton mode[=full]            Print a JSON template and exit without authentication (full includes every field you can set; required includes only fields the request type never omits; the API may require more).
       --git-auto-deploy[=true|false]             Automatically redeploy the app on pushes to the configured Git branch. Requires --git-url and --git-provider.
       --git-branch string                        Git branch to deploy from.
       --git-commit string                        Git commit SHA to deploy from.

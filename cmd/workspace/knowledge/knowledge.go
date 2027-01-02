@@ -41,14 +41,20 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateAssetLink())
-	cmd.AddCommand(newCreatePage())
+	createAssetLinkCmd := newCreateAssetLink()
+	root.RegisterGenerateSkeleton[knowledge.AssetLink](createAssetLinkCmd)
+	cmd.AddCommand(createAssetLinkCmd)
+	createPageCmd := newCreatePage()
+	root.RegisterGenerateSkeleton[knowledge.Page](createPageCmd)
+	cmd.AddCommand(createPageCmd)
 	cmd.AddCommand(newDeleteAssetLink())
 	cmd.AddCommand(newDeletePage())
 	cmd.AddCommand(newGetAssetLink())
 	cmd.AddCommand(newGetPage())
 	cmd.AddCommand(newListPages())
-	cmd.AddCommand(newUpdatePage())
+	updatePageCmd := newUpdatePage()
+	root.RegisterGenerateSkeleton[knowledge.Page](updatePageCmd)
+	cmd.AddCommand(updatePageCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
