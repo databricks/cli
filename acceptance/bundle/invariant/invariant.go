@@ -303,6 +303,28 @@ func VerifyChange(v Variant, where string) {
 	require.Emptyf(v.T(), unexpected, "plan %s:\n%s\nplan:\n%s", where, strings.Join(unexpected, "\n"), raw)
 }
 
+// VerifyRecreate checks that the plan recreates at least one resource and deletes none.
+func VerifyRecreate(v Variant, where string) {
+	v.T().Helper()
+	raw := v.MustCLI("bundle", "plan", "-o", "json")
+	p := decodePlan(v.T(), raw)
+	recreated := false
+	var unexpected []string
+	for key, entry := range p.Plan {
+		switch entry.Action {
+		case "recreate":
+			recreated = true
+		case "delete":
+			unexpected = append(unexpected, "Unexpected delete of "+key)
+		}
+	}
+	if !recreated {
+		unexpected = append(unexpected, "Expected a recreate, the plan has none")
+	}
+	slices.Sort(unexpected)
+	require.Emptyf(v.T(), unexpected, "plan %s:\n%s\nplan:\n%s", where, strings.Join(unexpected, "\n"), raw)
+}
+
 // VerifyNoDriftAfter is VerifyNoDrift with where, the step before it, in the failure.
 func VerifyNoDriftAfter(v Variant, where string) {
 	v.T().Helper()
