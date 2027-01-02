@@ -43,7 +43,7 @@ Set level
 
 >>> diff.py databricks.yml.backup databricks.yml
 
->>> [CLI] bundle plan 2>/dev/null | grep -A3 "jobs.var_level.permissions" || echo "No change to jobs.var_level.permissions"
+>>> [CLI] bundle plan
 update jobs.var_level.permissions
   ~ [user_name='same@example.test'].level: "CAN_MANAGE" (remote: "CAN_VIEW")
 
@@ -78,7 +78,7 @@ Set level
 
 >>> diff.py databricks.yml.backup databricks.yml
 
->>> [CLI] bundle plan 2>/dev/null | grep -A3 "jobs.var_user.permissions" || echo "No change to jobs.var_user.permissions"
+>>> [CLI] bundle plan
 update jobs.var_user.permissions
   + [user_name='same@example.test']:
       = {level: "CAN_VIEW", user_name: "same@example.test"}
@@ -129,7 +129,7 @@ Set level
        tasks: *tasks
      without_level:
 
->>> [CLI] bundle plan 2>/dev/null | grep -A3 "jobs.replaced.permissions" || echo "No change to jobs.replaced.permissions"
+>>> [CLI] bundle plan
 update jobs.replaced.permissions
   + [user_name='same@example.test']:
       = {level: "CAN_VIEW", user_name: "same@example.test"}
@@ -167,5 +167,5 @@ Set level
        tasks: *tasks
 
 
->>> [CLI] bundle plan 2>/dev/null | grep -A3 "jobs.without_level.permissions" || echo "No change to jobs.without_level.permissions"
+>>> [CLI] bundle plan
 No change to jobs.without_level.permissions

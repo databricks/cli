@@ -9,7 +9,13 @@ sync() {
     trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$1" | jq '{status, changes, skippedChanges}'
     trace diff.py databricks.yml.backup databricks.yml
     rm databricks.yml.backup
-    trace $CLI bundle plan 2>/dev/null | grep -A3 "jobs.$2.permissions" || echo "No change to jobs.$2.permissions"
+    # The plan's stderr only repeats the warning about the entry without a level, unless it fails.
+    printf "\n>>> [CLI] bundle plan\n"
+    if plan=$($CLI bundle plan 2>LOG.plan_stderr); then
+        echo "$plan" | grep -A3 "jobs.$2.permissions" || echo "No change to jobs.$2.permissions"
+    else
+        cat LOG.plan_stderr
+    fi
 }
 
 acl() {
