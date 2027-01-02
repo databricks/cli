@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/env"
-	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	"golang.org/x/crypto/ssh"
 )
@@ -99,8 +98,10 @@ func WaitForSSHKeyPairFromSecrets(ctx context.Context, client *databricks.Worksp
 		if !errors.Is(err, errStoredKeyPairGone) {
 			return privateKeyBytes, publicKeyBytes, err
 		}
-		if err := retry.Sleep(ctx, pollInterval); err != nil {
-			return nil, nil, fmt.Errorf("waiting for the key pair in secrets scope %s: %w", secretScopeName, err)
+		select {
+		case <-ctx.Done():
+			return nil, nil, fmt.Errorf("waiting for the key pair in secrets scope %s: %w", secretScopeName, ctx.Err())
+		case <-time.After(pollInterval): //nolint:forbidigo // waits for node 0, another process, to write the host key
 		}
 	}
 }

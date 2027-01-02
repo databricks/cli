@@ -18,7 +18,6 @@ import (
 	"github.com/databricks/cli/libs/atomicfile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/retry"
 	"golang.org/x/mod/semver"
 )
 
@@ -505,8 +504,10 @@ func fetchRemoteWithRetry(ctx context.Context) (Manifest, []byte, error) {
 	for attempt := range maxFetchAttempts {
 		if attempt > 0 {
 			log.Debugf(ctx, "Retrying manifest fetch (attempt %d/%d)", attempt+1, maxFetchAttempts)
-			if err := retry.Sleep(ctx, fetchRetryBackoff); err != nil {
-				return nil, nil, err
+			select {
+			case <-ctx.Done():
+				return nil, nil, ctx.Err()
+			case <-time.After(fetchRetryBackoff): //nolint:forbidigo // retries a fetch from GitHub, which the fake server does not serve
 			}
 		}
 		m, data, err := fetchRemote(ctx)

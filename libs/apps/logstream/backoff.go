@@ -3,8 +3,6 @@ package logstream
 import (
 	"context"
 	"time"
-
-	"github.com/databricks/cli/libs/retry"
 )
 
 const (
@@ -39,7 +37,12 @@ func (b *backoffStrategy) Wait(ctx context.Context) error {
 		}
 	}
 
-	return retry.Sleep(ctx, b.current)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(b.current): //nolint:forbidigo // reconnect backoff for the live app log websocket
+		return nil
+	}
 }
 
 // Next increases the backoff duration exponentially, capped at the max duration.
