@@ -2,6 +2,7 @@ package dresources
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -29,6 +30,33 @@ func scriptedClient(t *testing.T, path string, responses []any) *databricks.Work
 	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
 	require.NoError(t, err)
 	return client
+}
+
+// noSDKWaitWarehouses and noSDKWaitEndpoints fail the test if the copy under test calls the SDK's
+// waiter instead of polling itself, as it would without its fake-clock branch.
+type noSDKWaitWarehouses struct {
+	sql.WarehousesInterface
+	t *testing.T
+}
+
+func (w noSDKWaitWarehouses) WaitGetWarehouseRunning(context.Context, string, time.Duration, func(*sql.GetWarehouseResponse)) (*sql.GetWarehouseResponse, error) {
+	w.t.Error("the copy called the SDK's WaitGetWarehouseRunning")
+	return nil, errors.New("called the SDK's waiter")
+}
+
+func (w noSDKWaitWarehouses) WaitGetWarehouseStopped(context.Context, string, time.Duration, func(*sql.GetWarehouseResponse)) (*sql.GetWarehouseResponse, error) {
+	w.t.Error("the copy called the SDK's WaitGetWarehouseStopped")
+	return nil, errors.New("called the SDK's waiter")
+}
+
+type noSDKWaitEndpoints struct {
+	serving.ServingEndpointsInterface
+	t *testing.T
+}
+
+func (e noSDKWaitEndpoints) WaitGetServingEndpointNotUpdating(context.Context, string, time.Duration, func(*serving.ServingEndpointDetailed)) (*serving.ServingEndpointDetailed, error) {
+	e.t.Error("the copy called the SDK's WaitGetServingEndpointNotUpdating")
+	return nil, errors.New("called the SDK's waiter")
 }
 
 type waiterCase struct {
@@ -83,7 +111,7 @@ func TestWaitWarehouseRunningMatchesSDK(t *testing.T) {
 			}
 			assertCopyMatchesSDK(t, tc, "/api/2.0/sql/warehouses/{warehouse_id}",
 				func(ctx context.Context, c *databricks.WorkspaceClient) (*sql.GetWarehouseResponse, error) {
-					return waitWarehouseRunning(ctx, c.Warehouses, "w1", timeout)
+					return waitWarehouseRunning(ctx, noSDKWaitWarehouses{c.Warehouses, t}, "w1", timeout)
 				},
 				func(ctx context.Context, c *databricks.WorkspaceClient) (*sql.GetWarehouseResponse, error) {
 					return c.Warehouses.WaitGetWarehouseRunning(ctx, "w1", timeout, nil)
@@ -107,7 +135,7 @@ func TestWaitWarehouseStoppedMatchesSDK(t *testing.T) {
 			}
 			assertCopyMatchesSDK(t, tc, "/api/2.0/sql/warehouses/{warehouse_id}",
 				func(ctx context.Context, c *databricks.WorkspaceClient) (*sql.GetWarehouseResponse, error) {
-					return waitWarehouseStopped(ctx, c.Warehouses, "w1", timeout)
+					return waitWarehouseStopped(ctx, noSDKWaitWarehouses{c.Warehouses, t}, "w1", timeout)
 				},
 				func(ctx context.Context, c *databricks.WorkspaceClient) (*sql.GetWarehouseResponse, error) {
 					return c.Warehouses.WaitGetWarehouseStopped(ctx, "w1", timeout, nil)
@@ -131,7 +159,7 @@ func TestWaitServingEndpointNotUpdatingMatchesSDK(t *testing.T) {
 			t.Parallel()
 			assertCopyMatchesSDK(t, tc, "/api/2.0/serving-endpoints/{name}",
 				func(ctx context.Context, c *databricks.WorkspaceClient) (*serving.ServingEndpointDetailed, error) {
-					return waitServingEndpointNotUpdating(ctx, c.ServingEndpoints, "e1", time.Minute)
+					return waitServingEndpointNotUpdating(ctx, noSDKWaitEndpoints{c.ServingEndpoints, t}, "e1", time.Minute)
 				},
 				func(ctx context.Context, c *databricks.WorkspaceClient) (*serving.ServingEndpointDetailed, error) {
 					return c.ServingEndpoints.WaitGetServingEndpointNotUpdating(ctx, "e1", time.Minute, nil)
