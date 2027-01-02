@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/config/rules"
 	"github.com/databricks/cli/bundle/config/validate"
 
 	"github.com/databricks/cli/libs/logdiag"
@@ -20,56 +21,20 @@ func applyInitializeMutators(ctx context.Context, b *bundle.Bundle) {
 	bundle.ApplySeqContext(
 		ctx,
 		b,
-		// Reads (typed): b.Config.RunAs, b.Config.Workspace.CurrentUser (validates run_as configuration)
-		// Reads (dynamic): run_as (checks if run_as is specified)
-		// Updates (typed): b.Config.Resources.Jobs[].RunAs (sets job run_as fields to bundle run_as; only if Experimental.UseLegacyRunAs is set)
-		// Updates (typed): range b.Config.Resources.Pipelines[].Permissions (set permission based on bundle run_as; only if Experimental.UseLegacyRunAs is set)
-		SetRunAs(),
-
-		// Reads (typed): b.Config.Bundle.{Mode,ClusterId} (checks mode and cluster ID settings)
-		// Reads (env): DATABRICKS_CLUSTER_ID (environment variable for backward compatibility)
-		// Reads (typed): b.Config.Resources.Jobs.*.Tasks.*.ForEachTask
-		// Updates (typed): b.Config.Bundle.ClusterId (sets from environment if in development mode)
-		// Updates (typed): b.Config.Resources.Jobs.*.Tasks.*.{NewCluster,ExistingClusterId,JobClusterKey,EnvironmentKey} (replaces compute settings with specified cluster ID)
-		// OR corresponding fields on ForEachTask if that is present
-		// Overrides job compute settings with a specified cluster ID for development or testing
-		OverrideCompute(),
-
-		// ApplyPresets should have more priority than defaults below, so it should be run first
-		ApplyPresets(),
+		// The rules that apply the settings of the bundle, such as the presets and the top-level
+		// permissions, to the resources of this selection, and set their defaults.
+		bundle.RulesStep("rules.InitializeResources", rules.InitializeResources),
 	)
 
 	if logdiag.HasError(ctx) {
 		return
 	}
 
-	// Set the default values of resource fields that are not set.
-	if err := applyResourceDefaults(b); err != nil {
-		logdiag.LogError(ctx, err)
-	}
-	if logdiag.HasError(ctx) {
-		return
-	}
-
+	// Reads (typed): b.Config.Permissions (validates permission levels)
+	// Reads (typed): b.Config.Workspace.CurrentUser.UserName (gets current user name)
+	// Updates (dynamic): resources.*.*.permissions
 	bundle.ApplySeqContext(ctx, b,
-		// Reads (typed): b.Config.Resources.Dashboards (checks dashboard configurations)
-		// Updates (typed): b.Config.Resources.Dashboards[].ParentPath (ensures /Workspace prefix is present)
-		// Ensures dashboard parent paths have the required /Workspace prefix
-		DashboardFixups(),
-
-		// Reads (typed): b.Config.Resources.GenieSpaces (checks genie space configurations)
-		// Updates (typed): b.Config.Resources.GenieSpaces[].ParentPath (ensures /Workspace prefix is present)
-		// Ensures genie space parent paths have the required /Workspace prefix
-		GenieSpaceFixups(),
-
-		// Reads (typed): b.Config.Permissions (validates permission levels)
-		// Reads (dynamic): resources.{jobs,pipelines,experiments,models,model_serving_endpoints,dashboards,apps,vector_search_endpoints,...}.*.permissions (reads existing permissions)
-		// Updates (dynamic): resources.{jobs,pipelines,experiments,models,model_serving_endpoints,dashboards,apps,vector_search_endpoints,...}.*.permissions (adds permissions from bundle-level configuration)
-		// Applies bundle-level permissions to all supported resources
-		ApplyBundlePermissions(),
-
-		// Reads (typed): b.Config.Workspace.CurrentUser.UserName (gets current user name)
-		// Updates (dynamic): resources.*.*.permissions
+		ValidatePermissionLevels(),
 		FixPermissions(),
 	)
 }
@@ -91,45 +56,9 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		mutator.ResolveVariableReferencesOnlyResources(),
 		mutator.RecordJobRunValueTriggers(),
 
-		// Reads (dynamic): resources.pipelines.*.libraries (checks for notebook.path and file.path fields)
-		// Updates (dynamic): resources.pipelines.*.libraries (expands glob patterns in path fields to multiple library entries)
-		// Expands glob patterns in pipeline library paths to include all matching files
-		ExpandPipelineGlobPaths(),
-
-		// Reads (typed): resources.materialization_sets.*.materialized_features
-		// Rejects a set listing two materialized features with the same member key
-		NormalizeMaterializationSetMaterializedFeatureMembers(),
-
-		// Reads (dynamic): resources.jobs.*.job_clusters (reads job clusters to merge)
-		// Updates (dynamic): resources.jobs.*.job_clusters (merges job clusters with the same job_cluster_key)
-		MergeJobClusters(),
-
-		// Reads (dynamic): resources.jobs.*.parameters (reads job parameters to merge)
-		// Updates (dynamic): resources.jobs.*.parameters (merges job parameters with the same name)
-		MergeJobParameters(),
-
-		// Reads (dynamic): resources.jobs.*.tasks (reads job tasks to merge)
-		// Updates (dynamic): resources.jobs.*.tasks (merges job tasks with the same task_key)
-		MergeJobTasks(),
-
-		// Reads (dynamic): resources.pipelines.*.clusters (reads pipeline clusters to merge)
-		// Updates (dynamic): resources.pipelines.*.clusters (merges pipeline clusters with the same label)
-		MergePipelineClusters(),
-
-		// Reads (dynamic): resources.{clusters,jobs,pipelines}.** (cluster specs)
-		// Warns about num_workers: 0 on a cluster that is not configured as single-node.
-		// Runs after the merges above, so a target override that sets only num_workers is checked
-		// together with the policy_id of the cluster it overrides, and before JobClustersFixups,
-		// which defaults num_workers to 0 on job clusters that leave it unset.
-		validate.SingleNodeCluster(),
-
 		// Reads (dynamic): resources.apps.*.resources (reads app resources to merge)
 		// Updates (dynamic): resources.apps.*.resources (merges app resources with the same name)
 		MergeApps(),
-
-		// Reads (dynamic): resources.{catalogs,schemas,external_locations,volumes,registered_models,vector_search_indexes}.*.grants
-		// Updates (dynamic): same paths — merges grant entries by principal and deduplicates privileges
-		MergeGrants(),
 
 		// Reads (typed): resources.{volumes,registered_models,pipelines,quality_monitors,model_serving_endpoints}.*.{catalog_name,schema_name,...}
 		// Updates (typed): same paths — converts implicit schema/catalog references to explicit ${resources.schemas/catalogs.<key>.name} syntax
@@ -137,33 +66,20 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		// Translates implicit schema and catalog references across all UC resources to explicit syntax to capture dependencies
 		CaptureUCDependencies(),
 
-		// Reads (dynamic): resources.dashboards.*.file_path
-		// Updates (dynamic): resources.dashboards.*.serialized_dashboard
-		// Drops (dynamic): resources.dashboards.*.file_path
-		ConfigureDashboardSerializedDashboard(),
-
-		// Reads (dynamic): resources.genie_spaces.*.file_path
-		// Updates (dynamic): resources.genie_spaces.*.serialized_space
-		ConfigureGenieSpaceSerializedSpace(),
-
-		// Reads (dynamic): resources.cluster_policies.*.definition
-		// Updates (dynamic): resources.cluster_policies.*.definition (inline YAML -> JSON string)
-		ConfigureClusterPolicyDefinition(),
-
 		// Reads (typed): resources.alerts.*.file_path
 		// Updates (typed): resources.alerts.* (loads alert configuration from .dbalert.json file)
 		mutator.LoadDBAlertFiles(),
 
-		// Reads and updates (typed): resources.jobs.*.**
-		JobClustersFixups(),
-		ClusterFixups(),
+		// The rules that read nothing outside the resource they write, such as the fixups of cluster
+		// specs and of served models.
+		bundle.RulesStep("rules.NormalizeResources", rules.NormalizeResources),
 
-		// Reads (typed): resources.model_serving_endpoints.*.config.{served_models,served_entities}
-		// Validates: Cannot use both served_models and served_entities at the same time
-		// Updates (typed): resources.model_serving_endpoints.*.config.served_entities (converts served_models to served_entities)
-		// Updates (typed): resources.model_serving_endpoints.*.config.served_entities[*].workload_size (sets default "Small" if not specified)
-		// Drops: resources.model_serving_endpoints.*.config.served_models (after conversion)
-		ModelServingEndpointFixups(),
+		// Reads (dynamic): resources.{clusters,jobs,pipelines}.** (cluster specs)
+		// Warns about num_workers: 0 on a cluster that is not configured as single-node.
+		// Runs after the merges in rules.NormalizeResources, so a target override that sets only
+		// num_workers is checked together with the policy_id of the cluster it overrides, and before
+		// rules.InitializeResources, which defaults num_workers to 0 on job clusters that leave it unset.
+		validate.SingleNodeCluster(),
 	)
 }
 
@@ -204,9 +120,9 @@ func NormalizeResources(
 		// Permissions added to an existing resource by a Python mutator must still get the
 		// deploying user as IS_OWNER, otherwise the Permissions API rejects the PUT with
 		// "must have exactly one owner" (#5682). FixPermissions is idempotent, so re-running
-		// it on resources that already have an owner is a no-op. ApplyBundlePermissions is
-		// intentionally not re-run here: it is not idempotent (it appends bundle-level
-		// permissions) and already ran for these resources in ProcessStaticResources.
+		// it on resources that already have an owner is a no-op. The top-level permissions are
+		// not re-applied here: the rules of InitializeResources add them once, when a resource is
+		// added, and they are not idempotent.
 		bundle.ApplyContext(ctx, b, FixPermissions())
 	})
 }

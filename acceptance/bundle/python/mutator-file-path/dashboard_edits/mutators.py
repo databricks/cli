@@ -15,6 +15,8 @@ def edit_dashboard(dashboard: Dashboard) -> Dashboard:
         return replace(dashboard, serialized_dashboard=[1])
     if edit == "switch":
         return replace(dashboard, file_path="other.lvdash.json", serialized_dashboard=None)
+    if edit == "parent_path":
+        return replace(dashboard, parent_path="shared/dashboards")
     if edit == "switch_keep_content":
         return replace(dashboard, file_path="other.lvdash.json")
     raise ValueError(edit)

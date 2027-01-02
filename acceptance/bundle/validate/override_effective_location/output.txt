@@ -2,8 +2,10 @@
 === engine overridden in target
 
 >>> musterr [CLI] bundle validate -t bad_engine
-Error: invalid value "invalid_value" for bundle.engine (expected "direct")
+Error: invalid value "invalid_value" for engine (expected "direct")
+  at bundle.engine
   in databricks.yml:12:15
+     databricks.yml:3:11
 
 Name: test-bundle
 Target: bad_engine
@@ -14,6 +16,7 @@ Found 1 error
 
 >>> musterr [CLI] bundle validate -t dev_trigger
 Error: target with 'mode: development' cannot set trigger pause status to UNPAUSED by default
+  at presets.trigger_pause_status
   in databricks.yml:17:29
 
 Name: test-bundle
@@ -28,6 +31,7 @@ Found 1 error
 
 >>> musterr [CLI] bundle validate -t dev_prefix
 Error: prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'
+  at presets.name_prefix
   in databricks.yml:21:20
 
 Name: test-bundle

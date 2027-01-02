@@ -23,7 +23,6 @@ import (
 	"github.com/databricks/cli/bundle/metadata"
 	"github.com/databricks/cli/bundle/statemgmt/resourcestate"
 	"github.com/databricks/cli/libs/auth"
-	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/locker"
@@ -249,15 +248,9 @@ type Bundle struct {
 	// leave the terraform state untouched.
 	MigratingToDirect bool
 
-	// AllowTerraformEngineConfig reports a terraform bundle.engine as a warning instead
-	// of an error and skips the DATABRICKS_BUNDLE_ENGINE check. Set by read-only commands
-	// (bundle summary) so users can still inspect a bundle that pins the removed engine.
-	AllowTerraformEngineConfig bool
-
-	// AllowStarInResourceKey reports a resource key containing "*", "." or "[", and a library
-	// entry that sets no library type, as a warning instead of an error. Set by bundle destroy, bundle deployment unbind and bundle summary so
-	// a bundle that already has such a resource can still be removed, unbound or inspected.
-	AllowStarInResourceKey bool
+	// CommandVerb is the last word of the command that runs, such as "run" for both bundle run and
+	// pipelines run; "destroy" for every command that destroys a bundle.
+	CommandVerb string
 
 	// Quiet is the output verbosity reduction requested via -q/--quiet, which is
 	// repeatable: QuietSummary drops the per-resource lines, QuietAll additionally
@@ -278,10 +271,6 @@ type Bundle struct {
 	// Tagging is used to normalize tag keys and values.
 	// The implementation depends on the cloud being targeted.
 	Tagging tags.Cloud
-
-	// Cache is used for caching API responses (e.g., current user).
-	// By default, caching is enabled. Set DATABRICKS_CACHE_ENABLED=false to disable caching.
-	Cache *cache.Cache
 
 	// CurrentUserReadFromSCIM records that the current-user read went to the
 	// service rather than the cache. Deploy measures the identity/me shadow
@@ -546,23 +535,13 @@ func (b *Bundle) StateFilenameTerraform(ctx context.Context) (string, string) {
 	return TerraformStateFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), "terraform", TerraformStateFilename))
 }
 
-// SyncMode returns workspace.sync_mode or, if it is not set, the sync mode selected by the
-// deprecated experimental.immutable_folder or presets.source_linked_deployment setting, in that
-// order of precedence. It returns "" if none of them is set.
+// SyncMode returns the sync mode of the configuration (config.EffectiveSyncMode).
 func (b *Bundle) SyncMode() config.SyncMode {
-	sourceLinked := b.Config.Presets.SourceLinkedDeployment
-	switch {
-	case b.Config.Workspace.SyncMode != "":
-		return b.Config.Workspace.SyncMode
-	case b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.ImmutableFolder):
-		return config.SyncModeImmutable
-	case config.IsExplicitlyEnabled(sourceLinked):
-		return config.SyncModeInPlace
-	case config.IsExplicitlyDisabled(sourceLinked):
-		return config.SyncModeOverwrite
-	default:
-		return ""
+	var immutableFolder *bool
+	if b.Config.Experimental != nil {
+		immutableFolder = b.Config.Experimental.ImmutableFolder
 	}
+	return config.EffectiveSyncMode(b.Config.Workspace.SyncMode, immutableFolder, b.Config.Presets.SourceLinkedDeployment)
 }
 
 // IsImmutableFolder reports whether bundle files and artifacts are deployed as an immutable snapshot.

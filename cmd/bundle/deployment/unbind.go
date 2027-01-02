@@ -54,7 +54,6 @@ To re-bind the resource later, use:
 		b, stateDesc, err := utils.ProcessBundleRet(cmd, utils.ProcessOptions{
 			InitFunc: func(b *bundle.Bundle) {
 				utils.SetForceLock(cmd, b, forceLock)
-				b.AllowStarInResourceKey = true
 			},
 			AlwaysPull: true,
 		})

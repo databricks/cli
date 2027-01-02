@@ -1,6 +1,6 @@
 
 >>> musterr [CLI] bundle deploy
-Error: Found ${FOO} in script one.content. Interpolation syntax ${...} is not supported in script content
+Error: Found ${FOO} in content. Interpolation syntax ${...} is not supported in script content
   at scripts.one.content
   in databricks.yml:6:14
 
@@ -14,7 +14,7 @@ from "content" with $NAME:
         MY_VAR: ${var.foo}
       content: echo "$MY_VAR"
 
-Error: Found ${var.BAR} in script two.content. Interpolation syntax ${...} is not supported in script content
+Error: Found ${var.BAR} in content. Interpolation syntax ${...} is not supported in script content
   at scripts.two.content
   in databricks.yml:8:14
 
@@ -30,7 +30,7 @@ from "content" with $NAME:
 
 
 >>> musterr [CLI] bundle run foo
-Error: Found ${FOO} in script one.content. Interpolation syntax ${...} is not supported in script content
+Error: Found ${FOO} in content. Interpolation syntax ${...} is not supported in script content
   at scripts.one.content
   in databricks.yml:6:14
 
@@ -44,7 +44,7 @@ from "content" with $NAME:
         MY_VAR: ${var.foo}
       content: echo "$MY_VAR"
 
-Error: Found ${var.BAR} in script two.content. Interpolation syntax ${...} is not supported in script content
+Error: Found ${var.BAR} in content. Interpolation syntax ${...} is not supported in script content
   at scripts.two.content
   in databricks.yml:8:14
 

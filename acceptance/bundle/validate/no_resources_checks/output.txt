@@ -16,6 +16,7 @@ Found 1 error
 
 >>> musterr [CLI] bundle validate -t run_as_two_identities
 Error: run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name
+  at run_as
   in databricks.yml:12:7
 
 Name: no_resources_checks
@@ -30,6 +31,7 @@ Found 1 error
 
 >>> musterr [CLI] bundle validate -t trigger_pause_status
 Error: Invalid value for trigger_pause_status, should be PAUSED or UNPAUSED
+  at presets.trigger_pause_status
   in databricks.yml:16:29
 
 Name: no_resources_checks
@@ -50,6 +52,8 @@ null
 
 >>> withdir legacy musterr [CLI] bundle validate -t group
 Error: run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity
+  at run_as
+  in databricks.yml:11:7
 
 Name: no_resources_checks_legacy
 Target: group
@@ -77,6 +81,7 @@ Warning: You are using the legacy mode of run_as. The support for this mode is e
   in databricks.yml:6:22
 
 Warning: run_as identity "someone@example.com" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:14:7
 
 Add a top-level permission so this identity can access deployed files and resources:

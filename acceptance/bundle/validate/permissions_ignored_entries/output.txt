@@ -64,6 +64,7 @@ Consider using a adding a top-level permissions section such as the following:
       level: CAN_MANAGE
 
 See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
+  at permissions
   in databricks.yml:24:7
 
 json.permissions[0].level = "CAN_VIEW";
@@ -157,6 +158,19 @@ Warning: permission without a principal is ignored for resources
 
 Set one of user_name, group_name or service_principal_name
 
+Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
+If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
+
+Consider using a adding a top-level permissions section such as the following:
+
+  permissions:
+    - user_name: [USERNAME]
+      level: CAN_MANAGE
+
+See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
+  at permissions
+  in databricks.yml:42:7
+
 Error: permission principal is required
   at resources.secret_scopes.run_scope.permissions[0]
   in databricks.yml:48:15
@@ -169,7 +183,7 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/top_level_can_run_with_scope
 
-Found 1 error and 4 warnings
+Found 1 error, 4 warnings, and 1 recommendation
 
 === secret scope entry without principal
 

@@ -225,16 +225,6 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		cmd.SetContext(ctx)
 	}
 
-	// Reject an invalid or removed DATABRICKS_BUNDLE_ENGINE before initialization, so
-	// the removal error comes before any initialize-time validation (such as
-	// validate.TFOnlyReferences). A terraform bundle.engine is reported during
-	// initialization by validate.ValidateEngine, with its location.
-	if b.Config.Bundle.Engine == engine.EngineNotSet {
-		if err := ValidateEngineSetting(ctx, b); err != nil {
-			return b, nil, err
-		}
-	}
-
 	// Initialization resolves variable references, so note them before it runs.
 	var references reftable.Snapshot
 	if opts.IncludeReferences {
@@ -272,14 +262,6 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		if err != nil {
 			return b, nil, err
 		}
-	}
-
-	// An invalid or removed DATABRICKS_BUNDLE_ENGINE was already rejected before
-	// initialization and a bad bundle.engine by validate.ValidateEngine, so this
-	// only fails for commands that skip initialization (bundle run -- <cmd>) with
-	// a bad bundle.engine.
-	if err := ValidateEngineSetting(ctx, b); err != nil {
-		return b, nil, err
 	}
 
 	// Record the engine up front so deploy telemetry reports it even when
@@ -752,38 +734,6 @@ func migrateTerraformToDirect(ctx context.Context, b *bundle.Bundle, stateDesc *
 	}
 	stateDesc.Engine = engine.EngineDirect
 	b.Metrics.StateEngine = engine.EngineDirect
-	return nil
-}
-
-// ValidateEngineSetting rejects an invalid or removed engine setting. The direct
-// engine is the only one, so a valid setting needs no further resolution.
-// bundle.engine takes priority over DATABRICKS_BUNDLE_ENGINE: when it is set, the
-// env var is not checked.
-func ValidateEngineSetting(ctx context.Context, b *bundle.Bundle) error {
-	configEngine := b.Config.Bundle.Engine
-
-	if configEngine != engine.EngineNotSet {
-		parsed, ok := engine.Parse(string(configEngine))
-		if !ok {
-			return fmt.Errorf("invalid value %q for bundle.engine (expected %q)", configEngine, engine.EngineDirect)
-		}
-		if parsed == engine.EngineTerraform && !b.AllowTerraformEngineConfig {
-			return errors.New(engine.TerraformRemovedConfigMessage)
-		}
-		return nil
-	}
-
-	if b.AllowTerraformEngineConfig {
-		return nil
-	}
-
-	envEngine, err := engine.FromEnv(ctx)
-	if err != nil {
-		return err
-	}
-	if envEngine == engine.EngineTerraform {
-		return errors.New(engine.TerraformRemovedEnvMessage)
-	}
 	return nil
 }
 

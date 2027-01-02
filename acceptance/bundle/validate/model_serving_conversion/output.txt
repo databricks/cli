@@ -1,4 +1,5 @@
 Warning: Using served_models is deprecated
+  at resources.model_serving_endpoints.endpoint1.config.served_models
   in databricks.yml:10:11
 
 The served_models field is deprecated. Please use served_entities instead.

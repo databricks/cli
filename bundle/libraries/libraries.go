@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
@@ -18,9 +19,9 @@ func findAllTasks(b *bundle.Bundle) map[string]([]jobs.Task) {
 	return result
 }
 
-func FindAllEnvironments(b *bundle.Bundle) map[string]([]jobs.JobEnvironment) {
+func FindAllEnvironments(jobsByKey map[string]*resources.Job) map[string]([]jobs.JobEnvironment) {
 	jobEnvs := make(map[string]([]jobs.JobEnvironment), 0)
-	for jobKey, job := range b.Config.Resources.Jobs {
+	for jobKey, job := range jobsByKey {
 		if len(job.Environments) == 0 {
 			continue
 		}
@@ -80,20 +81,24 @@ func hasLocalWheel(task jobs.Task) bool {
 // Unlike FindTasksWithLocalLibraries it leaves out the task inside a for_each_task: its
 // caller, the DBR check, points users at python_wheel_wrapper, which does not wrap that task.
 func FindTasksWithLocalLibrariesByJob(b *bundle.Bundle) map[string][]jobs.Task {
-	tasks := findAllTasks(b)
-	envs := FindAllEnvironments(b)
+	return TasksWithLocalLibrariesByJob(b.Config.Resources.Jobs)
+}
+
+// TasksWithLocalLibrariesByJob is FindTasksWithLocalLibrariesByJob for the jobs of a configuration.
+func TasksWithLocalLibrariesByJob(jobsByKey map[string]*resources.Job) map[string][]jobs.Task {
+	envs := FindAllEnvironments(jobsByKey)
 
 	result := make(map[string][]jobs.Task)
-	for k, jobTasks := range tasks {
-		for i := range jobTasks {
-			task := jobTasks[i]
+	for k, job := range jobsByKey {
+		for i := range job.Tasks {
+			task := job.Tasks[i]
 			if IsTaskWithLocalLibraries(task) {
 				result[k] = append(result[k], task)
 			}
 		}
 
 		if envs[k] != nil && isEnvsWithLocalLibraries(envs[k]) {
-			result[k] = append(result[k], jobTasks...)
+			result[k] = append(result[k], job.Tasks...)
 		}
 	}
 

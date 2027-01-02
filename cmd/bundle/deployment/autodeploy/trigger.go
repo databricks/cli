@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/databricks/cli/bundle/config/rules"
+
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
@@ -51,11 +53,7 @@ func loadBundle(cmd *cobra.Command, initFunc func(*bundle.Bundle)) (*bundle.Bund
 		SkipInitialize: true,
 		PostInitFunc: func(ctx context.Context, b *bundle.Bundle) error {
 			bundle.ApplySeqContext(ctx, b,
-				// LoadGitDetails falls back to the sync root outside a Git repository.
-				mutator.RewriteSyncPaths(),
-				mutator.SyncDefaultPath(),
-				mutator.SyncInferRoot(),
-				mutator.LoadGitDetails(),
+				bundle.RulesStep("rules.Git", rules.Git),
 				mutator.SetVariables(),
 				mutator.ResolveVariableReferencesInGit(),
 			)
@@ -70,7 +68,7 @@ func loadBundle(cmd *cobra.Command, initFunc func(*bundle.Bundle)) (*bundle.Bund
 // resolveTrigger reads the trigger of the bundle's target from its Git details.
 func resolveTrigger(b *bundle.Bundle) (trigger, error) {
 	git := b.Config.Bundle.Git
-	// LoadGitDetails leaves InGitRepo unset when it could not read the repository, and warns why.
+	// The Git rules leave InGitRepo unset when they could not read the repository, and warn why.
 	if b.InGitRepo == nil {
 		return trigger{}, errors.New("auto-deploy could not read the bundle's Git repository. See the warning above")
 	}

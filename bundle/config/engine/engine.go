@@ -3,8 +3,11 @@ package engine
 import (
 	"context"
 	"fmt"
+	"slices"
 
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 const EnvVar = "DATABRICKS_BUNDLE_ENGINE"
@@ -55,6 +58,41 @@ func Parse(engine string) (EngineType, bool) {
 	default:
 		return EngineNotSet, false
 	}
+}
+
+// Check reports an engine the CLI cannot deploy with: an invalid bundle.engine (configured, as
+// written) or DATABRICKS_BUNDLE_ENGINE (envValue, read only when bundle.engine is unset), or the
+// removed Terraform engine. commandVerb is the last word of the command, such as "run": summary
+// and run only read a deployment or run what it deployed, so they still load a bundle that pins
+// Terraform. A diagnostic of bundle.engine names that path; the caller adds its locations.
+func Check(configured EngineType, envValue, commandVerb string) diag.Diagnostics {
+	readsOnly := slices.Contains([]string{"summary", "run"}, commandVerb)
+	if configured != EngineNotSet {
+		parsed, ok := Parse(string(configured))
+		var d diag.Diagnostic
+		switch {
+		case !ok:
+			d = diag.Diagnostic{Summary: fmt.Sprintf("invalid value %q for engine (expected %q)", configured, EngineDirect)}
+		case parsed == EngineTerraform && !readsOnly:
+			d = diag.Diagnostic{Summary: TerraformRemovedSummary, Detail: TerraformRemovedConfigDetail}
+		default:
+			return nil
+		}
+		d.Severity = diag.Error
+		d.Paths = []*structpath.PathNode{structpath.NewPath(nil, "bundle", "engine")}
+		return diag.Diagnostics{d}
+	}
+	if readsOnly {
+		return nil
+	}
+	parsed, ok := Parse(envValue)
+	switch {
+	case !ok:
+		return diag.Errorf("unexpected setting for %s=%#v (expected 'direct')", EnvVar, envValue)
+	case parsed == EngineTerraform:
+		return diag.Diagnostics{{Severity: diag.Error, Summary: TerraformRemovedSummary, Detail: TerraformRemovedEnvDetail}}
+	}
+	return nil
 }
 
 // FromEnv returns engine setting from environment variable.

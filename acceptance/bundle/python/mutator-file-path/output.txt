@@ -43,8 +43,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> MUTATOR_EDIT=switch uv run [UV_ARGS] -q [CLI] bundle validate -o json | jq -c '.resources.dashboards.my_dashboard | {file_path, serialized_dashboard}'
 {"file_path":"other.lvdash.json","serialized_dashboard":"{\"pages\": [{\"name\": \"other\"}]}\n"}
 
+>>> MUTATOR_EDIT=parent_path uv run [UV_ARGS] -q [CLI] bundle validate -o json | jq -c '.resources.dashboards.my_dashboard.parent_path'
+"/Workspace/shared/dashboards"
+
 >>> MUTATOR_EDIT=list musterr uv run [UV_ARGS] -q [CLI] bundle validate
 Error: serialized_dashboard must be a string or map, got sequence
+  at resources.dashboards.my_dashboard.serialized_dashboard
   in mutators.py:8:1
 
 Name: mutator-file-path-dashboard-edits-[UNIQUE_NAME]
@@ -57,6 +61,7 @@ Found 1 error
 
 >>> MUTATOR_EDIT=switch_keep_content musterr uv run [UV_ARGS] -q [CLI] bundle validate
 Error: file_path changed from dashboard.lvdash.json to other.lvdash.json after the content was loaded; to load the new file, also unset serialized_dashboard
+  at resources.dashboards.my_dashboard.file_path
   in mutators.py:8:1
 
 Name: mutator-file-path-dashboard-edits-[UNIQUE_NAME]

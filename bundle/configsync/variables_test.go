@@ -10,7 +10,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
-	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
+	"github.com/databricks/cli/bundle/config/rules"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
@@ -627,7 +627,7 @@ func syncTaskChanges(t *testing.T, yamlContent, target string, changes Changes, 
 		mutator.SetVariables(),
 		mutator.ResolveVariableReferencesWithoutResources(),
 		mutator.ResolveVariableReferencesOnlyResources(),
-		resourcemutator.MergeJobTasks(),
+		bundle.RulesStep("rules.Merges", rules.Merges),
 	}, mutators...)...)
 	require.False(t, logdiag.HasError(ctx))
 
@@ -733,7 +733,7 @@ resources:
 		},
 	}
 
-	values, skipped := syncTaskChanges(t, yamlContent, "", changes, []bundle.Mutator{resourcemutator.OverrideCompute()})
+	values, skipped := syncTaskChanges(t, yamlContent, "", changes, []bundle.Mutator{bundle.RulesStep("rules.InitializeResources", rules.InitializeResources)})
 	assert.Equal(t, map[string]any{
 		"resources.jobs.my_job.tasks[0].new_cluster": newCluster(),
 	}, values)

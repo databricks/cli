@@ -33,7 +33,7 @@ func (*postgresDataApiSettings) Apply(_ context.Context, b *bundle.Bundle) diag.
 	// Check the configuration view rather than the typed struct alone: a setting given
 	// as an unresolved ${...} reference is still zero in the typed struct.
 	for name, v := range b.Config.View().Get("resources").Get("postgres_data_apis").MapItems() {
-		// Nil entries are reported by AllResourcesHaveValues.
+		// Nil entries are reported by the rules of bundle/config/rules.
 		if v.Kind() != structvar.KindMap {
 			continue
 		}

@@ -34,6 +34,8 @@ envsubst < databricks.yml.tmpl > databricks.yml
 for edit in string switch; do
     trace MUTATOR_EDIT=$edit uv run $UV_ARGS -q $CLI bundle validate -o json | jq -c '.resources.dashboards.my_dashboard | {file_path, serialized_dashboard}'
 done
+# A parent path that Python sets is under /Workspace, as one in the configuration.
+trace MUTATOR_EDIT=parent_path uv run $UV_ARGS -q $CLI bundle validate -o json | jq -c '.resources.dashboards.my_dashboard.parent_path'
 for edit in list switch_keep_content; do
     trace MUTATOR_EDIT=$edit musterr uv run $UV_ARGS -q $CLI bundle validate
 done

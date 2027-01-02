@@ -92,6 +92,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy -t prod
 Recommendation: target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed
+  at bundle.mode
+  in databricks.yml:22:11
 
 A common practice is to use a username or principal name in this path, i.e. use
 
@@ -121,6 +123,8 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle plan "-t prod" -o json | jq 'del(.plan)'
 Recommendation: target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed
+  at bundle.mode
+  in databricks.yml:22:11
 
 A common practice is to use a username or principal name in this path, i.e. use
 
@@ -138,6 +142,8 @@ A common practice is to use a username or principal name in this path, i.e. use
 
 >>> [CLI] bundle plan "-t prod"
 Recommendation: target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed
+  at bundle.mode
+  in databricks.yml:22:11
 
 A common practice is to use a username or principal name in this path, i.e. use
 
@@ -158,6 +164,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy -t prod
 Recommendation: target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed
+  at bundle.mode
+  in databricks.yml:22:11
 
 A common practice is to use a username or principal name in this path, i.e. use
 

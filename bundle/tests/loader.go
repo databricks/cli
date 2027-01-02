@@ -3,10 +3,9 @@ package config_tests
 import (
 	"testing"
 
-	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
-
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
+	"github.com/databricks/cli/bundle/config/rules"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/logdiag"
@@ -42,15 +41,10 @@ func loadTargetWithDiags(t *testing.T, path, env string) (*bundle.Bundle, diag.D
 	diags := logdiag.FlushCollected(ctx)
 
 	diags = diags.Extend(bundle.ApplySeq(ctx, b,
-		mutator.RewriteSyncPaths(),
-		mutator.SyncDefaultPath(),
-		mutator.SyncInferRoot(),
-		resourcemutator.MergeJobClusters(),
-		resourcemutator.MergeJobParameters(),
-		resourcemutator.MergeJobTasks(),
-		resourcemutator.MergePipelineClusters(),
+		bundle.RulesStep("rules.Sync", rules.Sync),
+		bundle.RulesStep("rules.Merges", rules.Merges),
 		resourcemutator.MergeApps(),
-		resourcemutator.ModelServingEndpointFixups(),
+		bundle.RulesStep("rules.NormalizeResources", rules.NormalizeResources),
 	))
 	return b, diags
 }

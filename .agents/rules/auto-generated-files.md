@@ -15,8 +15,8 @@ paths:
   - "internal/genkit/tagging.py"
   - "internal/mocks/**/*.go"
   - "bundle/direct/dresources/configs/*.generated.yml"
-  - "bundle/config/mutator/resourcemutator/defaults_walk.go"
   - "bundle/config/resources_iterate.go"
+  - "bundle/config/rules/rules_generated.go"
   - "bundle/schema/jsonschema.json"
   - "python/databricks/bundles/version.py"
   - "python/databricks/bundles/*/__init__.py"
@@ -34,7 +34,8 @@ Files matching this rule's globs are generated; they usually say so in a header 
 - `./task generate-clijson` — refreshes `.codegen/cli.json` and `internal/genkit/tagging.py` from the OpenAPI spec (requires the universe repo).
 - `./task generate-direct` — direct engine generated YAML.
 - `./task generate-schema` — `bundle/schema/jsonschema.json`; also rewrites `bundle/internal/schema/annotations.yml` in place (upstream docs come from `.codegen/cli.json`).
-- `./task generate-validation` — `bundle/config/mutator/resourcemutator/defaults_walk.go`, `bundle/config/resources_iterate.go`.
+- `./task generate-validation` — `bundle/config/resources_iterate.go`.
+- `./task generate-rules` — `bundle/config/rules/rules_generated.go` from the `//spec:` directives in `bundle/config/rules`.
 - `./task pydabs-codegen` — Python bundle models.
 - Mocks: see `internal/mocks/README.md`.
 - Acceptance outputs: `./task test-update` (`./task test-update-templates` for `acceptance/bundle/templates` only). See `.agents/rules/testing.md`.
