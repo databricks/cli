@@ -394,7 +394,8 @@ func fromWorkspaceFolder(ctx context.Context, b *bundle.Bundle) bool {
 const snapshotUploadDurationKey = "snapshot.upload"
 
 // LogDeployTelemetry logs a telemetry event for a bundle deploy command.
-func LogDeployTelemetry(ctx context.Context, b *bundle.Bundle, errMsg string) {
+// safeErrMsg is errMsg without user data (diag.SafeError).
+func LogDeployTelemetry(ctx context.Context, b *bundle.Bundle, errMsg, safeErrMsg string) {
 	errMsg = telemetry.ScrubErrorMessage(errMsg)
 	b.Telemetry.DeploymentHistoryEnabled = new(b.DeploymentBundle.StateDB.RecordsHistory())
 	b.Telemetry.ImmutableSnapshotUsed = new(len(b.Config.Resources.Snapshots) > 0)
@@ -579,9 +580,10 @@ func LogDeployTelemetry(ctx context.Context, b *bundle.Bundle, errMsg string) {
 
 	telemetry.Log(ctx, protos.DatabricksCliLog{
 		BundleDeployEvent: &protos.BundleDeployEvent{
-			BundleUuid:   bundleUuid,
-			DeploymentId: b.Metrics.DeploymentId.String(),
-			ErrorMessage: errMsg,
+			BundleUuid:       bundleUuid,
+			DeploymentId:     b.Metrics.DeploymentId.String(),
+			ErrorMessage:     errMsg,
+			SafeErrorMessage: safeErrMsg,
 
 			ResourceCount:                     resourcesCount, //nolint:staticcheck // SA1019: populated alongside ResourcesMetadata during the transition
 			ResourceJobCount:                  int64(len(b.Config.Resources.Jobs)),

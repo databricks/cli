@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/databricks/cli/libs/safeerr"
+
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/config/variable"
@@ -391,7 +393,7 @@ func TestResolveReferencesAfterApplyKeepsRedactedEntry(t *testing.T) {
 		Refs:  map[string]string{"value": "${resources.catalogs.c.name}"},
 	})
 
-	require.True(t, b.resolveReferences(t.Context(), "resources.secrets.s", entry, "cannot create", false))
+	require.True(t, b.resolveReferences(t.Context(), "resources.secrets.s", entry, safeerr.Sprintf("cannot create"), false))
 
 	sv, ok := b.StateCache.Load("resources.secrets.s")
 	require.True(t, ok)

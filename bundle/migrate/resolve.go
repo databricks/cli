@@ -7,9 +7,11 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/safeerr"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -34,16 +36,16 @@ func evaluateTemplate(state TFStateAttrs, template string) (result string, pureV
 	for i, pathString := range ref.References() {
 		path, err := structpath.ParsePath(pathString)
 		if err != nil {
-			return "", nil, false, fmt.Errorf("cannot parse reference path %q: %w", pathString, err)
+			return "", nil, false, safeerr.Errorf("cannot parse reference path %q: %w", pathString, err)
 		}
 		// Expect resources.<group>.<name>.<field...>
 		if path.Len() < 4 {
-			return "", nil, false, fmt.Errorf("unexpected reference format (too short): %q", pathString)
+			return "", nil, false, safeerr.Errorf("unexpected reference format (too short): %q", pathString)
 		}
 		// Check first component is "resources"
 		firstNode := path.Prefix(1)
 		if firstNode.String() != "resources" {
-			return "", nil, false, fmt.Errorf("unexpected reference format (expected resources.*): %q", pathString)
+			return "", nil, false, safeerr.Errorf("unexpected reference format (expected resources.*): %q", pathString)
 		}
 
 		group := path.SkipPrefix(1).Prefix(1).String()
@@ -52,7 +54,7 @@ func evaluateTemplate(state TFStateAttrs, template string) (result string, pureV
 
 		value, err := LookupTFField(state, group, name, fieldPath)
 		if err != nil {
-			err = fmt.Errorf("cannot look up %q: %w", pathString, err)
+			err = safeerr.Errorf("cannot look up %q: %w", pathString, err)
 			if _, ok := errors.AsType[*missingFieldError](err); ok {
 				if missingErr == nil {
 					missingErr = err
@@ -112,7 +114,7 @@ func ResolveFieldRef(ctx context.Context, state TFStateAttrs, srcGroup, srcName 
 	// failures, such as a terraform-style reference, still fail the migration.
 	if missingA, ok := errors.AsType[*missingFieldError](errA); ok && missingA.listElement {
 		if _, missingB := errors.AsType[*missingFieldError](errB); missingB {
-			return nil, false, fmt.Errorf("%s.%s field %s: %w", srcGroup, srcName, fieldPath, ErrFieldNotDeployed)
+			return nil, false, safeerr.Errorf("%s.%s field %s: %w", config.ResourceGroupName(srcGroup), srcName, fieldPath, ErrFieldNotDeployed)
 		}
 	}
 
@@ -140,7 +142,7 @@ func ResolveFieldRef(ctx context.Context, state TFStateAttrs, srcGroup, srcName 
 		if errA == nil {
 			return valueA, false, nil
 		}
-		return nil, false, fmt.Errorf("%s.%s field %s: %w", srcGroup, srcName, fieldPath, ErrFieldNotDeployed)
+		return nil, false, safeerr.Errorf("%s.%s field %s: %w", config.ResourceGroupName(srcGroup), srcName, fieldPath, ErrFieldNotDeployed)
 	}
 
 	switch {
@@ -163,8 +165,8 @@ func ResolveFieldRef(ctx context.Context, state TFStateAttrs, srcGroup, srcName 
 	case errB == nil:
 		return valueB, false, nil
 	default:
-		return nil, false, fmt.Errorf("%s.%s field %s: method A: %w; method B: %w",
-			srcGroup, srcName, fieldPath, errA, errB)
+		return nil, false, safeerr.Errorf("%s.%s field %s: method A: %w; method B: %w",
+			config.ResourceGroupName(srcGroup), srcName, fieldPath, errA, errB)
 	}
 }
 

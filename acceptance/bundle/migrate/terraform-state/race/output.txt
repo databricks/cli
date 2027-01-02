@@ -12,6 +12,7 @@ Error: migrating Terraform state to the direct engine: terraform state [TEST_TMP
 
 >>> print_migration_telemetry
 direct_migrate_state_missing true
+safe_error_message: migrating Terraform state to the direct engine: terraform state %s was removed after it was pulled; if another deploy is running, wait for it to finish and run this command again
 
 >>> print_request_paths
 2 GET /api/2.0/workspace/export

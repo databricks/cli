@@ -108,6 +108,7 @@ alerts:
 					Detail:    "",
 					Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
 					Locations: alertV.Get("file_path").Locations(),
+					Safe:      "",
 				}}
 			}
 
@@ -119,6 +120,7 @@ alerts:
 					Detail:    "When a .dbalert.json is specified, only the following fields are allowed in the bundle configuration: " + strings.Join(allowedInYAML, ", "),
 					Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, k),
 					Locations: v.Locations(),
+					Safe:      "",
 				},
 			}
 		}
@@ -141,6 +143,7 @@ alerts:
 					Detail:    "",
 					Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
 					Locations: alertV.Get("file_path").Locations(),
+					Safe:      "",
 				},
 			}
 		}
@@ -156,6 +159,7 @@ alerts:
 					Detail:    "",
 					Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
 					Locations: alertV.Get("file_path").Locations(),
+					Safe:      "",
 				},
 			}
 		}
@@ -170,6 +174,7 @@ alerts:
 					Detail:    "Please inline the alert configuration in the bundle configuration to use variables",
 					Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
 					Locations: alertV.Get("file_path").Locations(),
+					Safe:      "",
 				},
 			}
 		}
@@ -285,6 +290,7 @@ func invalidAlertFileDiag(alertKey, filePath string, alertV dyn.Value, err error
 			Detail:    "",
 			Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
 			Locations: alertV.Get("file_path").Locations(),
+			Safe:      "",
 		},
 	}
 }

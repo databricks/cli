@@ -37,6 +37,7 @@ type LogDiagData struct {
 	FirstErrorSummary  string
 	FirstErrorID       diag.ID
 	FirstErrorLocation diag.Location
+	FirstErrorSafe     string
 }
 
 // IsSetup returns whether InitContext() was already called.
@@ -150,6 +151,16 @@ func GetFirstErrorID(ctx context.Context) diag.ID {
 	return val.FirstErrorID
 }
 
+// GetFirstErrorSafe returns the Safe description of the first error diagnostic
+// logged, or "" if no errors have been logged or nothing safe is known about it.
+func GetFirstErrorSafe(ctx context.Context) string {
+	val := read(ctx)
+	val.mu.Lock()
+	defer val.mu.Unlock()
+
+	return val.FirstErrorSafe
+}
+
 func LogDiag(ctx context.Context, d diag.Diagnostic) {
 	val := read(ctx)
 	val.mu.Lock()
@@ -178,6 +189,7 @@ func LogDiag(ctx context.Context, d diag.Diagnostic) {
 		if val.FirstErrorSummary == "" {
 			val.FirstErrorSummary = d.Summary
 			val.FirstErrorID = d.ID
+			val.FirstErrorSafe = d.Safe
 			if len(d.Locations) > 0 {
 				val.FirstErrorLocation = d.Locations[0]
 			}
