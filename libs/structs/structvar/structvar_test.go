@@ -303,6 +303,68 @@ func TestResolveRefValueHoldsPendingReference(t *testing.T) {
 	assert.Empty(t, sv.Refs)
 }
 
+func TestResolveRefJSONField(t *testing.T) {
+	// A quote, a backslash, a line break, and a character that stays as is.
+	value := "say \"hi\"\\\n<"
+	raw := value
+	escaped := `say \"hi\"\\\n<`
+
+	tests := []struct {
+		name string
+		ref  string
+		want string
+	}{
+		{
+			name: "inside a string",
+			ref:  `{"a":"x ${var.name} y"}`,
+			want: `{"a":"x ` + escaped + ` y"}`,
+		},
+		{
+			name: "after an escaped quote",
+			ref:  `{"a":"\" ${var.name}"}`,
+			want: `{"a":"\" ` + escaped + `"}`,
+		},
+		{
+			name: "after an escaped backslash",
+			ref:  `{"a":"\\","b":${var.name}}`,
+			want: `{"a":"\\","b":` + raw + `}`,
+		},
+		{
+			name: "in a key and outside a string",
+			ref:  `{"${var.name}":${var.name}}`,
+			want: `{"` + escaped + `":` + raw + `}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sv := structvar.NewStructVar(&TestObj{}, map[string]string{"name": tt.ref})
+			require.NoError(t, sv.ResolveRef("${var.name}", value, "name"))
+			assert.Equal(t, tt.want, sv.Value.(*TestObj).Name)
+			assert.Empty(t, sv.Refs)
+		})
+	}
+}
+
+func TestResolveRefNotJSONField(t *testing.T) {
+	sv := structvar.NewStructVar(&TestObj{}, map[string]string{"name": `{"a":"${var.name}"}`})
+	require.NoError(t, sv.ResolveRef("${var.name}", `say "hi"`, "tags"))
+	assert.Equal(t, `{"a":"say "hi""}`, sv.Value.(*TestObj).Name)
+}
+
+func TestResolveRefJSONFieldKeepsLiteralReference(t *testing.T) {
+	sv := structvar.NewStructVar(&TestObj{}, map[string]string{"name": `{"a":"${var.name} ${var.other}"}`})
+
+	// The value spells the other reference of the same field, inside quotes.
+	require.NoError(t, sv.ResolveRef("${var.name}", `"${var.other}"`, "name"))
+	assert.Equal(t, `{"a":"\"${var.other}\" ${var.other}"}`, sv.Value.(*TestObj).Name)
+	assert.Equal(t, map[string]string{"name": `{"a":"\"$${var.other}\" ${var.other}"}`}, sv.Refs)
+
+	require.NoError(t, sv.ResolveRef("${var.other}", "X", "name"))
+	assert.Equal(t, `{"a":"\"${var.other}\" X"}`, sv.Value.(*TestObj).Name)
+	assert.Empty(t, sv.Refs)
+}
+
 func TestResolveRefJobSettings(t *testing.T) {
 	// Create a realistic JobSettings based on the provided YAML config
 	jobSettings := jobs.JobSettings{

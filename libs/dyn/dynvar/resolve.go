@@ -44,6 +44,18 @@ func ResolveWithNilHook(in dyn.Value, fn Lookup, onNilInterpolated func()) (out 
 	return resolver{in: in, fn: fn, onNilInterpolated: onNilInterpolated}.run()
 }
 
+// Escaper returns value as it is written into the string at path at, where before
+// is that string's text ahead of the reference ref (without "${}"). The path is in
+// the lookup's terms: base followed by the path in the input for a string of the
+// input, or the referenced path for a string reached through another reference.
+type Escaper func(at dyn.Path, ref, before, value string) string
+
+// ResolveWithEscape is [ResolveWithNilHook], and also passes each value written
+// into a longer string through escape. base is the path of in the lookup's root.
+func ResolveWithEscape(in dyn.Value, base dyn.Path, fn Lookup, onNilInterpolated func(), escape Escaper) (out dyn.Value, err error) {
+	return resolver{in: in, fn: fn, onNilInterpolated: onNilInterpolated, escape: escape, base: base}.run()
+}
+
 // ReferenceError is returned for an unresolved variable reference. Suggestions
 // are carried as data so callers (which can import libs/diag) format them.
 type ReferenceError struct {
@@ -71,6 +83,11 @@ type resolver struct { //nolint:recvcheck // value receiver for run(), pointer f
 	lookups map[string]lookupResult
 
 	onNilInterpolated func()
+
+	// escape, base and paths (the input path of each key of refs) serve ResolveWithEscape.
+	escape Escaper
+	base   dyn.Path
+	paths  map[string]dyn.Path
 }
 
 func (r resolver) run() (out dyn.Value, err error) {
@@ -94,6 +111,7 @@ func (r resolver) run() (out dyn.Value, err error) {
 
 func (r *resolver) collectVariableReferences() (err error) {
 	r.refs = make(map[string]Ref)
+	r.paths = make(map[string]dyn.Path)
 
 	// First walk the input to gather all values with a variable reference.
 	_, err = dyn.Walk(r.in, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
@@ -104,6 +122,7 @@ func (r *resolver) collectVariableReferences() (err error) {
 		}
 
 		r.refs[p.String()] = ref
+		r.paths[p.String()] = slices.Clone(p)
 		return v, nil
 	})
 
@@ -123,7 +142,7 @@ func (r *resolver) resolveVariableReferences() (err error) {
 	// we could enter the cycle at any point in the cycle and return varying errors.
 	keys := slices.Sorted(maps.Keys(r.refs))
 	for _, key := range keys {
-		v, err := r.resolveRef(r.refs[key], []string{key})
+		v, err := r.resolveRef(r.refs[key], []string{key}, append(slices.Clone(r.base), r.paths[key]...))
 		if err != nil {
 			return err
 		}
@@ -133,7 +152,8 @@ func (r *resolver) resolveVariableReferences() (err error) {
 	return nil
 }
 
-func (r *resolver) resolveRef(ref Ref, seen []string) (dyn.Value, error) {
+// at is where ref.Str is, for the Escaper (see [Escaper]).
+func (r *resolver) resolveRef(ref Ref, seen []string, at dyn.Path) (dyn.Value, error) {
 	// This is an unresolved variable reference.
 	deps := ref.References()
 
@@ -207,6 +227,9 @@ func (r *resolver) resolveRef(ref Ref, seen []string) (dyn.Value, error) {
 		}
 
 		start, end := ref.Spans[j][0], ref.Spans[j][1]
+		if r.escape != nil {
+			s = r.escape(at, deps[j], ref.Str[:start], s)
+		}
 		sb.WriteString(ref.Str[consumed:start])
 		sb.WriteString(s)
 		consumed = end
@@ -244,7 +267,7 @@ func (r *resolver) resolveKey(key string, seen []string) (dyn.Value, error) {
 	// If the returned value is a valid variable reference, resolve it.
 	ref, ok := NewRef(v)
 	if ok {
-		v, err = r.resolveRef(ref, seen)
+		v, err = r.resolveRef(ref, seen, p)
 	}
 
 	// Cache the return value and return to the caller.

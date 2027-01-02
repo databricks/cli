@@ -11,6 +11,15 @@ resources:
       catalog_name: main
       name: gold
       comment: the "gold" layer
+    silver:
+      catalog_name: main
+      name: silver
+      comment: "C:\\silver\nlayer"
+  volumes:
+    v:
+      catalog_name: main
+      schema_name: gold
+      name: my"vol
   dashboards:
     d:
       display_name: d
@@ -22,3 +31,18 @@ resources:
             displayName: ${var.layer}
           - name: from_resource
             displayName: ${resources.schemas.gold.comment}
+          - name: backslash_and_newline
+            displayName: ${resources.schemas.silver.comment}
+          # volume_path resolves during initialize, after the document is marshaled.
+          - name: volume_path
+            displayName: ${resources.volumes.v.volume_path}
+    raw:
+      display_name: raw
+      warehouse_id: abc
+      # In a JSON string written by hand, a ${resources...} value is escaped the same way.
+      serialized_dashboard: '{"pages":[{"name":"from_resource","displayName":"${resources.schemas.gold.comment}"}]}'
+  jobs:
+    copy:
+      name: copy
+      # A document copied by reference is shown escaped as in its own field.
+      description: ${resources.dashboards.d.serialized_dashboard}

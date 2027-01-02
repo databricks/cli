@@ -1,0 +1,12 @@
+title "The definition that deploy sends: both values are escaped"
+# jq, not plan_filter.py or gron.py: the document is a JSON string that has to be decoded and then parsed.
+trace $CLI bundle plan -o json | jq -r '.plan["resources.cluster_policies.p"].new_state.value.definition' > LOG.definition.json
+cat LOG.definition.json
+
+title "It is valid JSON"
+trace jq -c '[.[].value]' LOG.definition.json
+
+title "So is a policy family override"
+trace $CLI bundle plan -o json | jq -r '.plan["resources.cluster_policies.from_family"].new_state.value.policy_family_definition_overrides' > LOG.overrides.json
+cat LOG.overrides.json
+trace jq -c '[.[].value]' LOG.overrides.json

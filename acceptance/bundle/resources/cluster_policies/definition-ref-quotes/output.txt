@@ -1,0 +1,18 @@
+
+=== The definition that deploy sends: both values are escaped
+
+>>> [CLI] bundle plan -o json | jq -r '.plan["resources.cluster_policies.p"].new_state.value.definition' > LOG.definition.json
+{"custom_tags.from_resource":{"type":"fixed","value":"the \"gold\" layer"},"custom_tags.from_variable":{"type":"fixed","value":"the \"gold\" layer"}}
+
+=== It is valid JSON
+
+>>> jq -c '[.[].value]' LOG.definition.json
+["the \"gold\" layer","the \"gold\" layer"]
+
+=== So is a policy family override
+
+>>> [CLI] bundle plan -o json | jq -r '.plan["resources.cluster_policies.from_family"].new_state.value.policy_family_definition_overrides' > LOG.overrides.json
+{"custom_tags.from_resource":{"type":"fixed","value":"the \"gold\" layer"}}
+
+>>> jq -c '[.[].value]' LOG.overrides.json
+["the \"gold\" layer"]

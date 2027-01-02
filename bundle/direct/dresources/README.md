@@ -261,6 +261,10 @@ on field behavior might result in recreate. See dstate/migrate.go on how to hand
 
 Declaring a field under `hashed_fields` in `resources.yml` makes the engine persist only a `sha256:<hex>` content hash of it in state (via `CompactState`) rather than the full contents, for large equality-only fields that are never read back from state (e.g. `dashboards.serialized_dashboard`).
 
+## json_fields: references inside JSON documents
+
+Declare a top-level string field that holds a JSON document under `json_fields`. When a `${resources...}` reference inside one of the document's strings is resolved, its value is escaped as JSON, as a variable's value is when an inline document is marshaled; a reference outside a string is inserted as is.
+
 ## RemapState is a dumb copy; DoRead owns all remapping
 
 `RemapState` converts `RemoteType` to `StateType` only because `StateType` is typically a

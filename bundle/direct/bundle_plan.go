@@ -2227,7 +2227,8 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	if isPreDeploy {
 		lookup = b.LookupReferencePreDeploy
 	}
-	resolved, err := resolveStateRefs(ctx, sv, lookup)
+	jsonFields := dresources.GetResourceConfig(config.GetResourceTypeFromKey(resourceKey)).JSONFields
+	resolved, err := resolveStateRefs(ctx, sv, lookup, jsonFields)
 	if err != nil {
 		logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 		return false
@@ -2250,8 +2251,9 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 type referenceLookup func(context.Context, *structpath.PathNode) (any, error)
 
 // resolveStateRefs resolves the references of sv that lookup resolves, and reports whether it resolved
-// any. A delayed reference stays in place for apply; any other lookup error is returned.
-func resolveStateRefs(ctx context.Context, sv *structvar.StructVar, lookup referenceLookup) (bool, error) {
+// any. A delayed reference stays in place for apply; any other lookup error is returned. jsonFields are
+// the fields holding a JSON document (see [structvar.StructVar.ResolveRef]).
+func resolveStateRefs(ctx context.Context, sv *structvar.StructVar, lookup referenceLookup, jsonFields []string) (bool, error) {
 	var resolved bool
 	for fieldPathStr, refString := range sv.Refs {
 		refs, ok := dynvar.NewRef(dyn.V(refString))
@@ -2284,7 +2286,7 @@ func resolveStateRefs(ctx context.Context, sv *structvar.StructVar, lookup refer
 				return resolved, fmt.Errorf("cannot resolve %q: %w", ref, err)
 			}
 
-			if err := sv.ResolveRef(ref, value); err != nil {
+			if err := sv.ResolveRef(ref, value, jsonFields...); err != nil {
 				return resolved, fmt.Errorf("cannot update %s with value of %q: %w", fieldPathStr, ref, err)
 			}
 			resolved = true

@@ -2,6 +2,7 @@ package dresources
 
 import (
 	"crypto/sha256"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -55,6 +56,29 @@ func TestHashedFieldsAreValid(t *testing.T) {
 			assert.Equal(t, 1, path.Len(), "%s: hashed_fields field %q must be a top-level field", name, field)
 			assert.NoError(t, structaccess.ValidatePath(adapter.StateType(), path),
 				"%s: hashed_fields field %q must be an actual field on the state type", name, field)
+		}
+	}
+}
+
+// TestJSONFieldsAreValid checks every json_fields entry is a top-level string field of the
+// state type: references are looked up by that key, so a typo silently disables the escaping.
+func TestJSONFieldsAreValid(t *testing.T) {
+	for name, rc := range MustLoadConfig().Resources {
+		if len(rc.JSONFields) == 0 {
+			continue
+		}
+		adapter, err := NewAdapter(SupportedResources[name], name, nil)
+		require.NoError(t, err, "%s: failed to create adapter", name)
+		for _, field := range rc.JSONFields {
+			path, err := structpath.ParsePath(field)
+			require.NoError(t, err, "%s: json_fields field %q", name, field)
+			assert.Equal(t, 1, path.Len(), "%s: json_fields field %q must be a top-level field", name, field)
+			typ, err := structaccess.TypeAt(adapter.StateType(), path)
+			if assert.NoError(t, err, "%s: json_fields field %q must be an actual field on the state type", name, field) {
+				// An interface field holds the string the inline document was marshaled to.
+				assert.Contains(t, []reflect.Kind{reflect.String, reflect.Interface}, typ.Kind(),
+					"%s: json_fields field %q must be a string", name, field)
+			}
 		}
 	}
 }

@@ -8,3 +8,7 @@ ignore_remote_changes:
 # from state, so we persist only its content hash.
 hashed_fields:
   - serialized_space
+
+# "serialized_space" is a JSON document: a reference inside one of its strings is escaped as JSON.
+json_fields:
+  - serialized_space
