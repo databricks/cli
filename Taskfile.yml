@@ -303,6 +303,12 @@ tasks:
     cmds:
       - 'uv run -q -p ">=3.11" --no-project --with-requirements requirements.txt python -m unittest -q test_build_cli_wheels test_validate_cli_wheels'
 
+  test-nextchanges:
+    desc: Unit-test the changelog fragment validator's PR attribution against scratch git repos
+    dir: tools
+    cmds:
+      - 'uv run -q -p ">=3.11" --no-project python -m unittest -q test_validate_nextchanges'
+
   changelog-preview:
     desc: Print the CHANGELOG.md section the next release would add from .nextchanges/
     env:
@@ -336,7 +342,7 @@ tasks:
       - "! git grep -lF databricks.com -- '*uv.lock' '*.py.lock'"
 
   checks:
-    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, libs/dyn allowlist, Progress state types, waits in resources, lockfiles)
+    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, libs/dyn allowlist, Progress state types, waits in resources, lockfiles, changelog attribution tests)
     # Sequential: `tidy` rewrites go.mod/go.sum and any future tidy work
     # touching more paths should not race with the whitespace scanner.
     cmds:
@@ -350,6 +356,7 @@ tasks:
       - task: check-waits
       - task: check-lockfiles
       - task: test-cli-wheels
+      - task: test-nextchanges
 
   install-pythons:
     desc: Install Python 3.9-3.13 via uv

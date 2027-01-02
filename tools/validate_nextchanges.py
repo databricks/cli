@@ -201,60 +201,101 @@ def infer_expected_pr(path, fallback_pr, base_ref, root):
     """Return the PR number that introduced the fragment at ``path``.
 
     databricks/cli squash-merges end the commit subject with ``(#N)``, so the
-    commit that most recently added the file names its PR. A fragment not yet on
+    commit that most recently added the file names its PR. A squash-merge that only
+    moved the fragment (an exact rename) is followed back to the PR that added its
+    content, so moving an entry does not re-attribute it; a branch's own commits are
+    never followed, since the squash-merge replaces them. A fragment not yet on
     main (added on the current branch, or uncommitted) has no such commit, so
-    ``fallback_pr`` — the current PR — is used, unless the fragment already exists
-    on the PR's base branch: a gh-stacked PR carries the fragments of the PRs it is
-    stacked on, which keep their own link, so ``None`` is returned for those and no
-    specific PR is imposed (see ``fragment_on_base``). ``git`` runs in ``root`` so
-    the repo being validated is queried even when ``--root`` differs from the
-    process CWD. Requires full git history (the workflow checks out with
-    ``fetch-depth: 0``); best-effort, so any git failure falls back rather than
-    erroring."""
-    try:
-        result = subprocess.run(
-            ["git", "log", "-1", "--diff-filter=A", "--format=%s", "--", str(path)],
-            capture_output=True,
-            text=True,
-            timeout=10,
-            cwd=root,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return fallback_pr
-    if result.returncode == 0:
-        m = re.search(r"\(#(\d+)\)\s*$", result.stdout.strip())
-        if m:
-            return m.group(1)
+    ``fallback_pr`` — the current PR — is used, unless the fragment is already on
+    the PR's base branch, at the same path (inherited by a gh-stacked PR) or with the
+    same content (moved or copied by this PR): it keeps the link it already has, so
+    ``None`` is returned and no specific PR is imposed (see ``fragment_on_base``).
+    Requires full git history (the workflow checks out with ``fetch-depth: 0``);
+    best-effort, so any git failure falls back rather than erroring."""
+    pr = squash_pr(subject_that_added(path, root))
+    if pr:
+        # -M100% follows only byte-identical renames: --follow also considers copies,
+        # so a looser threshold would attribute a new fragment to a similar existing one.
+        # An add it reaches that names no PR (a direct push) imposes none, as on the PR.
+        followed = subject_that_added(path, root, "--follow", "-M100%")
+        return squash_pr(followed) if followed else pr
     if base_ref and fragment_on_base(path, base_ref, root):
         return None
     return fallback_pr
 
 
-def fragment_on_base(path, base_ref, root):
-    """Whether the fragment at ``path`` already exists on the PR's base branch.
+def git(root, *args):
+    """Return the stdout of ``git <args>`` run in ``root``, or ``None`` if it fails.
 
-    A stacked PR inherits the fragments of the PRs below it; those already live on
-    the base branch and carry their own PR link, so they are not attributed to the
-    current PR. The base is looked up as the remote-tracking ``origin/<base_ref>``
-    (CI's checkout), falling back to a local branch ``<base_ref>``. Best-effort: any
-    git failure returns ``False``, attributing the fragment to the current PR as
-    before."""
+    ``git`` runs in ``root`` so the repo being validated is queried even when
+    ``--root`` differs from the process CWD. Its output is read as UTF-8 whatever
+    the platform's locale, so a commit subject never fails to decode."""
+    try:
+        result = subprocess.run(
+            ["git", *args], capture_output=True, encoding="utf-8", errors="surrogateescape", timeout=10, cwd=root
+        )
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"git {args[0]} failed: {e}", file=sys.stderr)
+        return None
+    return result.stdout if result.returncode == 0 else None
+
+
+def subject_that_added(path, root, *follow):
+    """Return the subject of the commit that last added the fragment at ``path``, or
+    ``None`` if git fails."""
+    return git(root, "log", "-1", *follow, "--diff-filter=A", "--format=%s", "--", str(path))
+
+
+def squash_pr(subject):
+    """Return the PR a squash-merge's ``subject`` ends with (``(#N)``), or ``None``.
+
+    >>> squash_pr("Fix a thing (#5)")
+    '5'
+    >>> squash_pr("Fix a thing")
+    """
+    m = re.search(r"\(#(\d+)\)\s*$", (subject or "").strip())
+    return m.group(1) if m else None
+
+
+def fragment_on_base(path, base_ref, root):
+    """Whether the fragment at ``path`` already exists on the PR's base branch, at
+    its path or with its exact content at any path.
+
+    A stacked PR inherits the fragments of the PRs below it, at the same path; a PR
+    that only moves or copies a fragment carries its exact content. Those already
+    live on the base branch and carry their own PR link, so they are not attributed
+    to the current PR, as on main, where ``--follow`` also credits an exact copy to
+    the PR that wrote it. The path is looked up at the tips of the remote-tracking
+    ``origin/<base_ref>`` (CI's checkout) and a local branch ``<base_ref>``, so a
+    stacked branch not yet restacked onto its lower PR's squash-merge still finds
+    that PR's fragment. The content is looked up in the commit HEAD was built on, the
+    newer of its merge bases with those refs, so neither a stale ref nor one that
+    moved on since vouches for it. Best-effort: any git failure returns ``False``,
+    attributing the fragment to the current PR as before."""
     rel = path.relative_to(root).as_posix()
-    for ref in (f"origin/{base_ref}", base_ref):
-        try:
-            result = subprocess.run(
-                ["git", "cat-file", "-e", f"{ref}:{rel}"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-                cwd=root,
-            )
-        except (OSError, subprocess.SubprocessError) as e:
-            print(f"git cat-file failed: {e}", file=sys.stderr)
-            return False
-        if result.returncode == 0:
+    refs = (f"origin/{base_ref}", base_ref)
+    if any(git(root, "cat-file", "-e", f"{ref}:{rel}") is not None for ref in refs):
+        return True
+    base = newest_merge_base(root, *refs)
+    blob = (git(root, "hash-object", "--", rel) or "").strip()
+    if base is None or not blob:
+        return False
+    for item in (git(root, "ls-tree", "-r", "-z", base, "--", CHANGELOG_DIR) or "").split("\0"):
+        if item.partition("\t")[0].endswith(f" {blob}"):
             return True
     return False
+
+
+def newest_merge_base(root, *refs):
+    """Return the newest of HEAD's merge bases with ``refs``, or ``None`` when no ref
+    resolves: one replaces another it descends from, and of two that diverged the
+    first wins."""
+    newest = None
+    for ref in refs:
+        base = (git(root, "merge-base", "HEAD", ref) or "").strip()
+        if base and (newest is None or git(root, "merge-base", "--is-ancestor", newest, base) is not None):
+            newest = base
+    return newest
 
 
 def is_shallow(root):
@@ -328,8 +369,9 @@ def find_problems(changelog_dir, sections, require_pr_link=False, fallback_pr=No
     PR, and a missing/malformed version file. ``require_pr_link`` and
     ``fallback_pr`` drive the PR-link checks (set in CI / from the branch's PR,
     see ``main``); ``base_ref`` is the PR's base branch, so fragments inherited
-    from an earlier PR in a stack aren't attributed to the current PR (see
-    ``infer_expected_pr``). ``root`` is the repo the PR inference queries via git."""
+    from an earlier PR in a stack, or only moved by this PR, aren't attributed to
+    the current PR (see ``infer_expected_pr``). ``root`` is the repo the PR
+    inference queries via git."""
     problems = []
     known_sections = set(sections)
     # A shallow clone (e.g. the merge queue's checkout) makes every fragment look
@@ -457,8 +499,8 @@ def detect_base_ref(root):
     In CI, the authoritative event base (``BASE_REF``, set from
     ``github.event.pull_request.base.ref``); empty on a push to main. Locally, a
     best-effort ``gh`` lookup of the branch's PR. Used to spare a stacked PR's
-    inherited fragments from being attributed to the current PR (see
-    ``infer_expected_pr``)."""
+    inherited fragments, and fragments the PR only moves, from being attributed to
+    the current PR (see ``infer_expected_pr``)."""
     base = os.environ.get("BASE_REF", "").strip()
     if base:
         return base
