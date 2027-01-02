@@ -3,6 +3,7 @@ package sandbox
 import (
 	"strings"
 
+	"github.com/databricks/cli/libs/textutil"
 	sdk "github.com/databricks/databricks-sdk-go/service/sandbox"
 )
 
@@ -15,6 +16,12 @@ func sandboxLabel(sb *sdk.Sandbox) string {
 		return label
 	}
 	return sandboxResourceID(sb)
+}
+
+// shownLabel is sandboxLabel as the terminal shows it: the display name is the user's, set through the API, so control
+// characters in it are escaped. The local state keeps sandboxLabel as is.
+func shownLabel(sb *sdk.Sandbox) string {
+	return textutil.EscapeControlOneLine(sandboxLabel(sb))
 }
 
 func sandboxStatus(sb *sdk.Sandbox) string {

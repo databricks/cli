@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/spf13/cobra"
 )
 
@@ -208,7 +209,7 @@ func (w graphWalk) writeChildren(sb *strings.Builder, n *graphNode, prefix strin
 		if i == len(children)-1 {
 			branch, indent = "└── ", "    "
 		}
-		fmt.Fprintf(sb, "%s%s%s (%s)", prefix, branch, child.Name, child.displayType())
+		fmt.Fprintf(sb, "%s%s%s (%s)", prefix, branch, child.shownName(), child.shownType())
 		if onPath[child] {
 			sb.WriteString(" (cycle)\n")
 			continue
@@ -229,7 +230,7 @@ func writeSelectionList(out io.Writer, s graphSelection, empty string) error {
 		// The walk doesn't revisit the start node, so a flow that reads and
 		// writes it reaches nothing else.
 		if slices.Contains(s.start.Upstream, s.start) {
-			empty = fmt.Sprintf("Only a cycle: %s reads itself.", s.start.Name)
+			empty = fmt.Sprintf("Only a cycle: %s reads itself.", s.start.shownName())
 		}
 		_, err := fmt.Fprintln(out, empty)
 		return err
@@ -241,7 +242,7 @@ func writeSelectionList(out io.Writer, s graphSelection, empty string) error {
 		if depth < 0 {
 			direction, depth = directionUpstream, -depth
 		}
-		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\n", direction, depth, r.node.Name, r.node.displayType())
+		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\n", direction, depth, r.node.shownName(), r.node.shownType())
 	}
 	return tw.Flush()
 }
@@ -298,8 +299,19 @@ func graphHeader(g *pipelineGraph) string {
 	if g.DryRun {
 		dryRun = " (dry run)"
 	}
-	return fmt.Sprintf("Graph of pipeline %s in update %s%s:", g.PipelineId, g.UpdateId, dryRun)
+	return fmt.Sprintf("Graph of pipeline %s in update %s%s:", textutil.EscapeControlOneLine(g.PipelineId), textutil.EscapeControlOneLine(g.UpdateId), dryRun)
 }
+
+// selectionHeader starts the text output of a selection.
+func selectionHeader(g *pipelineGraph, start *graphNode) string {
+	return fmt.Sprintf("%s\n\nSelected: %s (%s)\n", graphHeader(g), start.shownName(), start.shownType())
+}
+
+// shownName and shownType are the node's name and type as the tree and list views print them,
+// which they write directly rather than through cmdio. Both are the server's text.
+func (n *graphNode) shownName() string { return textutil.EscapeControlOneLine(n.Name) }
+
+func (n *graphNode) shownType() string { return textutil.EscapeControlOneLine(n.displayType()) }
 
 func graphCommand() *cobra.Command {
 	cmd := &cobra.Command{
@@ -408,7 +420,7 @@ and a larger one as a list; --list always lists it.
 		}
 
 		out := cmd.OutOrStdout()
-		fmt.Fprintf(out, "%s\n\nSelected: %s (%s)\n", graphHeader(g), start.Name, start.displayType())
+		fmt.Fprint(out, selectionHeader(g, start))
 		if list || len(s.firstVisit) > maxGraphTreeNodes {
 			fmt.Fprintln(out)
 			return writeSelectionList(out, s, noSelectionMessage(s.directions))

@@ -324,7 +324,7 @@ may yet be retried.`,
 			// A sweep has no single status, config, or timing, so lead with the
 			// job run link and render the foreach summary table (getTemplate).
 			fmt.Fprintf(out, "Job Link: %s\n\n", hyperlink(ctx, out, data.DashboardURL, data.DashboardURL))
-			data.RunName = stripControl(data.RunName)
+			data.RunName = shownOneLine(data.RunName)
 			return renderEnvelope(ctx, data)
 		}
 		data.DisplayStatus = detailedDisplayRunStatus(run, statusMessage)

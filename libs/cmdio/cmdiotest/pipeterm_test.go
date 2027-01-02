@@ -84,7 +84,9 @@ func TestSnapshotAfterResultAndCloseShowsFinalOutput(t *testing.T) {
 func TestTerminalQueryDoesNotBlockRun(t *testing.T) {
 	t.Parallel()
 	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
-		cmdio.LogString(ctx, "\x1b[6n")
+		// The query stands for a local program's output, which LogRawString passes
+		// through; LogString escapes it.
+		cmdio.LogRawString(ctx, "\x1b[6n")
 		cmdio.LogString(ctx, "after query")
 		return "", nil
 	})

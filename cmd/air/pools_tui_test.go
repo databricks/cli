@@ -109,6 +109,25 @@ func TestPoolsTableShowsSummaryAndWorkloads(t *testing.T) {
 	}, plainViewLines(m.render()))
 }
 
+func TestPoolsTableEscapesControlCharacters(t *testing.T) {
+	// The pool id, owner and state come from the server.
+	m := newPoolsTableModel(t, []poolWorkloadsData{{
+		ID:              "p\x1b]0;t\x07",
+		AcceleratorType: "GPU\x1b[2J",
+		MoreNotShown:    true,
+		Workloads:       []poolWorkloadRow{{State: "RUN\x1b[2J", Owner: "o\x1b]0;t\x07\tx\ny", JobRunID: "7"}},
+	}}, nil)
+	view := m.render()
+	assert.NotContains(t, view, "\x1b]0;")
+	assert.NotContains(t, view, "\x1b[2J")
+	// A tab or newline in a cell would add a column or a row.
+	assert.NotContains(t, view, "\t")
+	assert.Contains(t, view, `o\u001b]0;t\u0007\tx\ny`)
+	assert.Contains(t, view, `p\u001b]0;t\u0007: Not all workloads are shown.`)
+	assert.Contains(t, view, `GPU\u001b[2J`)
+	assert.Contains(t, view, `● RUN\u001b[2J`)
+}
+
 func TestPoolsTableColors(t *testing.T) {
 	// Primary cells take the body color, HIGH stands out and PREEMPTABLE
 	// recedes; secondary text alone is muted.
@@ -208,6 +227,24 @@ func TestPoolsTableActions(t *testing.T) {
 		assert.Equal(t, modeList, same.mode, key)
 		assert.Nil(t, cmd, key)
 	}
+}
+
+func TestPoolsTableEscapesTheReloadError(t *testing.T) {
+	// The error carries the server's message: an escape sequence in it must not reach the
+	// terminal, and a newline must not make the heading taller than the rows leave room for.
+	reload := func(context.Context) ([]poolWorkloadsData, error) {
+		return nil, errors.New("boom\x1b]0;title\x07\x1b[2J\nnext")
+	}
+	m := newPoolsTableModel(t, testPoolsData(t), reload)
+	before := len(m.headingRows())
+	m, cmd := updatePoolsTable(t, m, teainput.Type("r"))
+	require.NotNil(t, cmd)
+	m, _ = updatePoolsTable(t, m, cmd())
+	view := m.render()
+	assert.NotContains(t, view, "\x1b]0;")
+	assert.NotContains(t, view, "\x1b[2J")
+	assert.Len(t, m.headingRows(), before+1)
+	assert.Contains(t, plainViewLines(view), `Could not reload: boom\u001b]0;title\u0007\u001b[2J\nnext`)
 }
 
 func TestPoolsTableReload(t *testing.T) {

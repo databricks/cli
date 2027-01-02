@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/listing"
 	"github.com/databricks/databricks-sdk-go/service/files"
@@ -269,7 +270,7 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 	if profile := w.Config.Profile; profile != "" {
 		serve = append(serve, "-p", shellquote.BashArg(profile))
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "Version %s of %s is ready. To serve it, run:\n  %s\n", stripControl(resp.ModelVersion), cfg.UCModel, strings.Join(serve, " "))
+	fmt.Fprintf(cmd.OutOrStdout(), "Version %s of %s is ready. To serve it, run:\n  %s\n", textutil.EscapeControlOneLine(resp.ModelVersion), cfg.UCModel, strings.Join(serve, " "))
 	return nil
 }
 
@@ -343,7 +344,7 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 		// Without the server's reason, a copy can fail for reasons that aren't the files, so
 		// the files are what to check once another run failed too. With one, the reason says
 		// what to do, so the advice is left out.
-		failed := fmt.Sprintf("%s into version %s of %s failed%s", copying, stripControl(resp.ModelVersion), cfg.UCModel, stagingFailureReasons(resp))
+		failed := fmt.Sprintf("%s into version %s of %s failed%s", copying, textutil.EscapeControlOneLine(resp.ModelVersion), cfg.UCModel, stagingFailureReasons(resp))
 		if resp.weightsFailureReason() == "" {
 			failed += " " + registerAgain + " If that fails too, check that you can read " + files
 		}
@@ -361,9 +362,9 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 		// Once the wait for the copy is over, the request that finalizes the version
 		// may have reached the server.
 		case resp.weightsState() != stagingStateInProgress:
-			return nil, fmt.Errorf("air models register %w while finalizing version %s of %s. Unless the version is ready, it stays pending and can't be served. %s", stopped, stripControl(resp.ModelVersion), cfg.UCModel, again)
+			return nil, fmt.Errorf("air models register %w while finalizing version %s of %s. Unless the version is ready, it stays pending and can't be served. %s", stopped, textutil.EscapeControlOneLine(resp.ModelVersion), cfg.UCModel, again)
 		}
-		return nil, fmt.Errorf("air models register %w while registering version %s of %s, which stays pending and can't be served. %s", stopped, stripControl(resp.ModelVersion), cfg.UCModel, again)
+		return nil, fmt.Errorf("air models register %w while registering version %s of %s, which stays pending and can't be served. %s", stopped, textutil.EscapeControlOneLine(resp.ModelVersion), cfg.UCModel, again)
 	}
 	failed := fmt.Errorf("registering a version of %s failed: %w", cfg.UCModel, err)
 	_, retryable := modelErrorCode(err)
@@ -372,7 +373,7 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 	_, finalizing := errors.AsType[*finalizeError](err)
 	switch {
 	case finalizing:
-		failed = fmt.Errorf("finalizing version %s of %s failed: %w", stripControl(resp.ModelVersion), cfg.UCModel, err)
+		failed = fmt.Errorf("finalizing version %s of %s failed: %w", textutil.EscapeControlOneLine(resp.ModelVersion), cfg.UCModel, err)
 		left = "The version stays pending and can't be served."
 		if retryable {
 			// The request may have finalized the version before it failed.
@@ -380,7 +381,7 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 		}
 	case resp != nil:
 		// The version exists, and nothing finalizes it once this run gives up on it.
-		failed = fmt.Errorf("version %s of %s was registered and stays pending, because checking on its copy failed: %w", stripControl(resp.ModelVersion), cfg.UCModel, err)
+		failed = fmt.Errorf("version %s of %s was registered and stays pending, because checking on its copy failed: %w", textutil.EscapeControlOneLine(resp.ModelVersion), cfg.UCModel, err)
 	case retryable:
 		// A register request that failed this way may still have reached the server.
 		left = "The request may still have registered a version, which stays pending."
@@ -418,12 +419,12 @@ func registrationProgress(cfg *registerConfig, resp *registerModelPackageRespons
 	state := resp.weightsState()
 	switch state {
 	case "":
-		return fmt.Sprintf("Registering version %s of %s…", stripControl(resp.ModelVersion), cfg.UCModel)
+		return fmt.Sprintf("Registering version %s of %s…", textutil.EscapeControlOneLine(resp.ModelVersion), cfg.UCModel)
 	case stagingStateSucceeded:
-		return fmt.Sprintf("Finalizing version %s of %s…", stripControl(resp.ModelVersion), cfg.UCModel)
+		return fmt.Sprintf("Finalizing version %s of %s…", textutil.EscapeControlOneLine(resp.ModelVersion), cfg.UCModel)
 	}
 	if cfg.isLoggedModel() {
-		return fmt.Sprintf("Staging version %s of %s (%s)…", stripControl(resp.ModelVersion), cfg.UCModel, stripControl(state))
+		return fmt.Sprintf("Staging version %s of %s (%s)…", textutil.EscapeControlOneLine(resp.ModelVersion), cfg.UCModel, textutil.EscapeControlOneLine(state))
 	}
-	return fmt.Sprintf("Copying the weights into version %s of %s (%s)…", stripControl(resp.ModelVersion), cfg.UCModel, stripControl(state))
+	return fmt.Sprintf("Copying the weights into version %s of %s (%s)…", textutil.EscapeControlOneLine(resp.ModelVersion), cfg.UCModel, textutil.EscapeControlOneLine(state))
 }

@@ -11,6 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -286,7 +287,7 @@ func (s poolsSource) naturalCols(rows []poolTableRow) poolCols {
 	}
 	for _, row := range rows {
 		for col, text := range row.cells() {
-			c.widths[col] = max(c.widths[col], lipgloss.Width(stripControl(text)))
+			c.widths[col] = max(c.widths[col], lipgloss.Width(textutil.EscapeControlOneLine(text)))
 		}
 	}
 	c.widths[poolColumnOwner] = min(c.widths[poolColumnOwner], columnCap)
@@ -473,7 +474,7 @@ func (s poolsSource) heading() string {
 	}
 	for _, p := range s.pools {
 		for i, text := range poolSummaryCells(p) {
-			widths[i] = max(widths[i], lipgloss.Width(stripControl(text)))
+			widths[i] = max(widths[i], lipgloss.Width(textutil.EscapeControlOneLine(text)))
 		}
 	}
 	muted := make([]cmdio.Color, len(poolSummaryHeader))
@@ -487,7 +488,7 @@ func (s poolsSource) heading() string {
 	faint := s.styles.r.NewStyle().Foreground(colN9)
 	for _, p := range s.pools {
 		if note := poolNoteText(p); note != "" {
-			lines = append(lines, faint.Render("   "+stripControl(p.ID)+": "+note))
+			lines = append(lines, faint.Render("   "+textutil.EscapeControlOneLine(p.ID)+": "+note))
 		}
 	}
 	// A blank line between the summary and the table.

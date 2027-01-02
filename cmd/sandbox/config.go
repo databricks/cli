@@ -114,7 +114,7 @@ Examples:
 			blank(out)
 			field(ctx, out, "id", cmdio.Bold(ctx, sandboxResourceID(updated)))
 			if sandboxLabel(updated) != "" {
-				field(ctx, out, "name", sandboxLabel(updated))
+				field(ctx, out, "name", shownLabel(updated))
 			}
 			field(ctx, out, "autostop", cmdio.Faint(ctx, autoStopLabel(updated)))
 			blank(out)

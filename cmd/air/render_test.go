@@ -304,21 +304,23 @@ func TestRenderFields(t *testing.T) {
 	assert.NotContains(t, out, "\n\n")
 }
 
-func TestRenderFieldsStripsControlCharacters(t *testing.T) {
+func TestRenderFieldsEscapesControlCharacters(t *testing.T) {
 	p, plain := asciiPalette(t)
 	raw := renderFields(p, false, runView{
 		runID:        "1",
-		runName:      "train\x1b[2J-one",
-		status:       "SUCCESS",
+		runName:      "train\x1b[2J\x1b[31m-one",
+		task:         "tr\x1b[2J\x1b[31main",
+		customImage:  "img\x1b[2J\x1b[31m:1",
+		status:       "Waiting\x1b[2J\x1b[31m for capacity\n...",
 		submitted:    "2026-06-03 04:17 UTC",
 		maxRetries:   "3",
 		duration:     "1m 13s",
-		experiment:   "\x1b]0;pwned\x07exp\x1b[2Jeriment",
-		mlflowLabel:  "run\rname",
+		experiment:   "\x1b]0;pwned\x07exp\x1b[2J\x1b[31meriment",
+		mlflowLabel:  mlflowRunLabel("run\r\x1b[31mname", "R1", 0),
 		mlflowURL:    "https://h.test/ml/experiments/E1/runs/R1",
 		user:         "user\x1b[31m@example.com",
-		accelerators: "1x A10",
-		environment:  "\x1b]8;;https://attacker.test/\x07databricks_ai_v6\x1b]8;;\x07",
+		accelerators: "1x A10\x07\x1b[31m",
+		environment:  "\x1b]8;;https://attacker.test/\x07databricks_ai\x1b[31m_v6\x1b]8;;\x07",
 	})
 
 	// On lipgloss v2 styles always render full color (stripped at write
@@ -327,11 +329,15 @@ func TestRenderFieldsStripsControlCharacters(t *testing.T) {
 		assert.NotContains(t, raw, injected)
 	}
 	out := plain(raw)
-	assert.Contains(t, out, "Job Run Name  train-one")
-	assert.Contains(t, out, "Experiment    experiment")
-	assert.Contains(t, out, "MLflow Run    runname")
-	assert.Contains(t, out, "User          user@example.com")
-	assert.Contains(t, out, "Environment   databricks_ai_v6")
+	assert.Contains(t, out, `Job Run Name  train\u001b[2J\u001b[31m-one`)
+	assert.Contains(t, out, `Task          tr\u001b[2J\u001b[31main`)
+	assert.Contains(t, out, `Custom Image  img\u001b[2J\u001b[31m:1`)
+	assert.Contains(t, out, `Status        ● Waiting\u001b[2J\u001b[31m for capacity\n...`)
+	assert.Contains(t, out, `Experiment    \u001b]0;pwned\u0007exp\u001b[2J\u001b[31meriment`)
+	assert.Contains(t, out, `MLflow Run    run\r\u001b[31mname`)
+	assert.Contains(t, out, `User          user\u001b[31m@example.com`)
+	assert.Contains(t, out, `Accelerators  1x A10\u0007\u001b[31m`)
+	assert.Contains(t, out, `Environment   \u001b]8;;https://attacker.test/\u0007databricks_ai\u001b[31m_v6\u001b]8;;\u0007`)
 	assert.NotContains(t, out, "\x1b")
 	assert.NotContains(t, out, "\r")
 }
@@ -383,4 +389,13 @@ func TestTerminationReasonLine(t *testing.T) {
 	assert.Equal(t, "Failure reason: Task exited with code 1", plain(terminationReasonLine(p, "FAILED", "Task exited with code 1")))
 	assert.Equal(t, "Cancel reason: Run canceled by user", plain(terminationReasonLine(p, "CANCELED", "Run canceled by user")))
 	assert.Equal(t, "Preemption reason: Capacity was reclaimed", plain(terminationReasonLine(p, "PREEMPTED", "Capacity was reclaimed")))
+}
+
+// A run name or custom image of only control characters gets no row, as an empty one.
+func TestRenderFieldsLeavesOutControlOnlyValues(t *testing.T) {
+	p, plain := asciiPalette(t)
+	out := plain(renderFields(p, false, runView{runID: "1", runName: "\x07", customImage: "\x1b[2J\x07"}))
+	assert.NotContains(t, out, "Job Run Name")
+	assert.NotContains(t, out, "Custom Image")
+	assert.NotContains(t, out, `\u00`)
 }

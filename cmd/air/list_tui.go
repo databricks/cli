@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/libs/browser"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/cmdio/teainput"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/spf13/cobra"
 )
 
@@ -268,7 +269,8 @@ func (m tableModel[R, C]) headingRows() []string {
 		lines = strings.Split(strings.TrimRight(h, "\n"), "\n")
 	}
 	if m.reloadErr != nil {
-		lines = append(lines, m.styles.r.NewStyle().Foreground(colRed).Render(fmt.Sprintf("Could not reload: %v", m.reloadErr)))
+		// The error carries the server's message; on one line, so the heading keeps its height.
+		lines = append(lines, m.styles.r.NewStyle().Foreground(colRed).Render("Could not reload: "+textutil.EscapeControlOneLine(m.reloadErr.Error())))
 	}
 	if m.width > 0 {
 		for i, line := range lines {
@@ -331,7 +333,7 @@ func (m tableModel[R, C]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.detailLoading = false
 		if msg.err != nil {
-			m.detailContent = fmt.Sprintf("Error: %v", msg.err)
+			m.detailContent = "Error: " + textutil.EscapeControl(msg.err.Error())
 		} else {
 			m.detailContent = msg.body
 		}
@@ -456,7 +458,8 @@ func (m tableModel[R, C]) render() string {
 		text := m.source.emptyText()
 		switch {
 		case m.loadErr != nil:
-			text = fmt.Sprintf("Could not load: %v", m.loadErr)
+			// The error carries the server's message.
+			text = "Could not load: " + textutil.EscapeControlOneLine(m.loadErr.Error())
 		case m.loading:
 			text = "Loading…"
 		}

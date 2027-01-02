@@ -11,6 +11,7 @@ import (
 
 	"github.com/databricks/cli/cmd/air/internal/airio"
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 )
 
@@ -49,11 +50,11 @@ func saveRecapCards(ctx context.Context, w *databricks.WorkspaceClient, images [
 	}
 	dir := path.Join(home, recapWorkspaceDirName, generationID)
 	if err := w.Workspace.MkdirsByPath(ctx, dir); err != nil {
-		return recapWorkspaceFolder{}, nil, fmt.Errorf("failed to create workspace folder %s: %w", dir, err)
+		return recapWorkspaceFolder{}, nil, fmt.Errorf("failed to create workspace folder %s: %w", textutil.EscapeControlOneLine(dir), err)
 	}
 	info, err := w.Workspace.GetStatusByPath(ctx, dir)
 	if err != nil {
-		return recapWorkspaceFolder{}, nil, fmt.Errorf("failed to look up workspace folder %s: %w", dir, err)
+		return recapWorkspaceFolder{}, nil, fmt.Errorf("failed to look up workspace folder %s: %w", textutil.EscapeControlOneLine(dir), err)
 	}
 	workspaceID, err := w.CurrentWorkspaceID(ctx)
 	if err != nil {
@@ -70,7 +71,7 @@ func saveRecapCards(ctx context.Context, w *databricks.WorkspaceClient, images [
 		// No OverwriteIfExists: the folder is new, so an existing file would
 		// mean something else wrote there, and it must not be replaced.
 		if err := files.Write(ctx, im.name, bytes.NewReader(im.png)); err != nil {
-			return recapWorkspaceFolder{}, nil, fmt.Errorf("saved %d of %d files to %s, then failed to upload %s: %w", len(cards), len(images), dir, im.name, err)
+			return recapWorkspaceFolder{}, nil, fmt.Errorf("saved %d of %d files to %s, then failed to upload %s: %w", len(cards), len(images), textutil.EscapeControlOneLine(dir), im.name, err)
 		}
 		cards = append(cards, recapSavedCard{Name: im.name, Path: path.Join(dir, im.name)})
 	}

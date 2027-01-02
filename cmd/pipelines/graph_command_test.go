@@ -96,3 +96,61 @@ func TestGraphSelectorWalks(t *testing.T) {
 		})
 	}
 }
+
+// The tree and list views write the server's dataset names directly, not through cmdio.
+func findGraphNode(t *testing.T, g *pipelineGraph, name, kind string) *graphNode {
+	for _, n := range g.Nodes {
+		if n.Name == name && n.Kind == kind {
+			return n
+		}
+	}
+	require.FailNow(t, "node not found", name)
+	return nil
+}
+
+func TestGraphTextViewsEscapeControlCharacters(t *testing.T) {
+	const name = "main.s.a\x1b]0;pwned\x07\x1b[31m\nx"
+	const escapedName = `main.s.a\u001b]0;pwned\u0007\u001b[31m\nx`
+	const sinkName = "out\x1b[2J"
+	const escapedSinkName = `out\u001b[2J`
+	const escapedSinkType = `delta\u001b[31m\r sink`
+	g := buildPipelineGraph("p\x1b[2J", "u\x1b[2J", []pipelines.GraphElement{
+		datasetElement("b", pipelines.DatasetTypeView),
+		datasetElement(name, pipelines.DatasetTypeView),
+		flowElement(name, name, "b"),
+		{Identifier: sinkName, Sink: &pipelines.Sink{Format: "delta\x1b[31m\r"}},
+		{Identifier: "to_sink", Flow: &pipelines.Flow{OutputSink: sinkName, InputDatasets: []string{name}}},
+	})
+	start := findGraphNode(t, g, "b", nodeKindDataset)
+	s := newGraphSelection(start, []graphWalk{{}})
+
+	var tree strings.Builder
+	require.NoError(t, s.directions[0].writeTree(&tree, start, ""))
+	var list strings.Builder
+	require.NoError(t, writeSelectionList(&list, s, ""))
+	for _, out := range []string{tree.String(), list.String()} {
+		assert.NotContains(t, out, "\x1b")
+		assert.Contains(t, out, escapedName+" ")
+		assert.Contains(t, out, escapedSinkName+" ")
+		assert.Contains(t, out, escapedSinkType)
+	}
+
+	assert.Equal(t, `Graph of pipeline p\u001b[2J in update u\u001b[2J:`, graphHeader(g))
+
+	sink := findGraphNode(t, g, sinkName, nodeKindSink)
+	assert.Equal(t, "Graph of pipeline p\\u001b[2J in update u\\u001b[2J:\n\nSelected: "+escapedSinkName+" ("+escapedSinkType+")\n", selectionHeader(g, sink))
+	dataset := findGraphNode(t, g, name, nodeKindDataset)
+	assert.Contains(t, selectionHeader(g, dataset), "Selected: "+escapedName+" (view)\n")
+}
+
+func TestGraphSelfCycleMessageEscapesControlCharacters(t *testing.T) {
+	const name = "loop\x1b[2J\x07"
+	g := buildPipelineGraph("p", "u", []pipelines.GraphElement{
+		datasetElement(name, pipelines.DatasetTypeMaterializedView),
+		flowElement(name, name, name),
+	})
+	start := findGraphNode(t, g, name, nodeKindDataset)
+	var out strings.Builder
+	require.NoError(t, writeSelectionList(&out, newGraphSelection(start, []graphWalk{{}}), ""))
+	assert.Equal(t, "Only a cycle: loop\\u001b[2J\\u0007 reads itself.\n", out.String())
+}

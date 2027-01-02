@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/listing"
 	"github.com/databricks/databricks-sdk-go/service/apps"
@@ -428,7 +429,9 @@ func promptFromListWithLabel(ctx context.Context, title, emptyMessage string, it
 	options := make([]huh.Option[string], 0, len(items))
 	labels := make(map[string]string)
 	for _, it := range items {
-		options = append(options, huh.NewOption(it.Label, it.ID))
+		// Labels are the workspace's names, and huh draws them as they are. Only what is shown
+		// is escaped: the label is also returned, and callers store it as a name.
+		options = append(options, huh.NewOption(textutil.EscapeControlOneLine(it.Label), it.ID))
 		labels[it.ID] = it.Label
 	}
 	var selected string
@@ -442,7 +445,7 @@ func promptFromListWithLabel(ctx context.Context, title, emptyMessage string, it
 	if err != nil {
 		return "", "", err
 	}
-	printAnswered(ctx, title, labels[selected])
+	printAnswered(ctx, title, textutil.EscapeControlOneLine(labels[selected]))
 	return selected, labels[selected], nil
 }
 
@@ -548,7 +551,9 @@ func promptFromPagedFetcher(ctx context.Context, title, emptyMessage string, fet
 		}
 
 		for _, it := range fetcher.Items {
-			options = append(options, huh.NewOption(it.Label, it.ID))
+			// Labels are the workspace's names, and huh draws them as they are. Only what is
+			// shown is escaped: the label is also returned, and callers store it as a name.
+			options = append(options, huh.NewOption(textutil.EscapeControlOneLine(it.Label), it.ID))
 			labels[it.ID] = it.Label
 		}
 
@@ -607,7 +612,7 @@ func promptFromPagedFetcher(ctx context.Context, title, emptyMessage string, fet
 				return query, query, nil
 			}
 			if len(results) == 1 {
-				printAnswered(ctx, title, results[0].Label)
+				printAnswered(ctx, title, textutil.EscapeControlOneLine(results[0].Label))
 				return results[0].ID, results[0].Label, nil
 			}
 			id, label, pickErr := promptFromListWithLabel(ctx, title+" — search results", "no matches", results, required)
@@ -617,7 +622,7 @@ func promptFromPagedFetcher(ctx context.Context, title, emptyMessage string, fet
 			return id, label, nil
 
 		default:
-			printAnswered(ctx, title, labels[selected])
+			printAnswered(ctx, title, textutil.EscapeControlOneLine(labels[selected]))
 			return selected, labels[selected], nil
 		}
 	}
@@ -1175,6 +1180,20 @@ func ListAllApps(ctx context.Context) ([]apps.App, error) {
 	return listing.ToSlice(ctx, iter)
 }
 
+// appPickerLabel is how the app picker shows app: its name and the start of its description.
+// Both are the workspace's text, and huh draws a label as it is, so control characters are escaped.
+func appPickerLabel(app apps.App) string {
+	label := app.Name
+	if app.Description != "" {
+		desc := app.Description
+		if len(desc) > 40 {
+			desc = desc[:37] + "..."
+		}
+		label += " — " + desc
+	}
+	return textutil.EscapeControlOneLine(label)
+}
+
 // PromptForAppSelection shows a picker to select an existing app.
 // Returns the selected app name or error if canceled/no apps found.
 func PromptForAppSelection(ctx context.Context, title string) (string, error) {
@@ -1202,15 +1221,7 @@ func PromptForAppSelection(ctx context.Context, title string) (string, error) {
 	// Build options
 	options := make([]huh.Option[string], 0, len(existingApps))
 	for _, app := range existingApps {
-		label := app.Name
-		if app.Description != "" {
-			desc := app.Description
-			if len(desc) > 40 {
-				desc = desc[:37] + "..."
-			}
-			label += " — " + desc
-		}
-		options = append(options, huh.NewOption(label, app.Name))
+		options = append(options, huh.NewOption(appPickerLabel(app), app.Name))
 	}
 
 	var selected string

@@ -402,6 +402,10 @@ func TestRegisterFailedStagingWithoutAReasonIsUnchanged(t *testing.T) {
 			name:     "blank message",
 			response: withFailureMessage(t, stagingFailed, "model_artifact", "  "),
 		},
+		{
+			name:     "message of only control characters",
+			response: withFailureMessage(t, stagingFailed, "model_artifact", `\u001b[2J\u0007`),
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -459,7 +463,7 @@ func TestRegisterFailedStagingSaysTheServersReason(t *testing.T) {
 }
 
 // The reason is text from the server. In JSON it goes in error.message, with control
-// characters removed and quotes escaped, so the envelope stays valid.
+// characters escaped and quotes escaped, so the envelope stays valid.
 func TestRegisterFailedStagingReasonInJSON(t *testing.T) {
 	// The raw message holds a JSON-escaped quote, an escape sequence and a bell.
 	message := `Databricks couldn't copy \"the weights\". \u001b[2mTry again\u0007 later.`
@@ -472,7 +476,7 @@ func TestRegisterFailedStagingReasonInJSON(t *testing.T) {
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, "STAGING_FAILED", got.Error.Code)
 	assert.True(t, got.Error.Retryable)
-	assert.Equal(t, stagingCopyFailed+`. Databricks couldn't copy "the weights". Try again later.`, got.Error.Message)
+	assert.Equal(t, stagingCopyFailed+`. Databricks couldn't copy "the weights". \u001b[2mTry again\u0007 later.`, got.Error.Message)
 }
 
 // A reason the server sends with a poll of the staging status is shown too.
@@ -1110,4 +1114,19 @@ func TestModelsGroupsTheRegisterCommand(t *testing.T) {
 		assert.False(t, c.Hidden, c.Name())
 	}
 	assert.Equal(t, []string{"register"}, names)
+}
+
+// A serving environment reason of only control characters is no reason: a ready version
+// warns without one, and JSON has no environment_staging_failure_message.
+func TestRegisterWarnsWithoutAControlOnlyEnvironmentReason(t *testing.T) {
+	srv, _ := registerServer(t, withFailureMessage(t, withEnvironmentFailed(t, stagingReady), "environment_artifact", `\u0007`))
+
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig))
+	assert.Contains(t, buf.String(), "Version 3 of main.models.qwen is ready.")
+	assert.NotContains(t, buf.String(), `\u0007`)
+
+	buf.Reset()
+	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig))
+	assert.NotContains(t, buf.String(), "environment_staging_failure_message")
 }
