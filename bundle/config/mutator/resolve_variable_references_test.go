@@ -8,6 +8,7 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -206,4 +207,39 @@ resources:
 	v, err := dyn.GetByPath(b.Config.Value(), dyn.MustPathFromString("resources.model_serving_endpoints.e.telemetry_config.inference_table_config.sampling_fraction"))
 	require.NoError(t, err)
 	require.Equal(t, "${var.fraction}", v.MustString())
+}
+
+func TestResolveVariableReferencesSkipsGitBundleRootPath(t *testing.T) {
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Bundle: config.Bundle{
+				Git: config.Git{
+					BundleRootPath: "bundles/${var.missing}",
+				},
+			},
+		},
+	}
+
+	diags := bundle.Apply(t.Context(), b, ResolveVariableReferencesWithoutResources())
+	require.NoError(t, diags.Error())
+	assert.Equal(t, "bundles/${var.missing}", b.Config.Bundle.Git.BundleRootPath)
+}
+
+func TestResolveVariableReferencesToGitBundleRootPath(t *testing.T) {
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Bundle: config.Bundle{
+				Git: config.Git{
+					BundleRootPath: "bundles/dev",
+				},
+			},
+			Workspace: config.Workspace{
+				RootPath: "/Workspace/${bundle.git.bundle_root_path}",
+			},
+		},
+	}
+
+	diags := bundle.Apply(t.Context(), b, ResolveVariableReferencesWithoutResources())
+	require.NoError(t, diags.Error())
+	assert.Equal(t, "/Workspace/bundles/dev", b.Config.Workspace.RootPath)
 }

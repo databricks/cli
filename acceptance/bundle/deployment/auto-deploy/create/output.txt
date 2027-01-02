@@ -307,6 +307,29 @@ Error: auto-deploy needs the bundle's Git repository to have an origin remote. T
 >>> musterr [CLI] bundle deployment auto-deploy create -t credentials
 Error: bundle.git.origin_url contains credentials. Remove the user name and password from it
 
+=== A bundle in a folder named like a reference keeps the folder name
+
+>>> withdir '${bundle.target}' [CLI] bundle deployment auto-deploy create
+Pushes to branch main now deploy target default as you.
+Trigger ID: [UUID][8]
+{
+  "method": "PUT",
+  "path": "/api/2.0/git-webhooks",
+  "body": {
+    "repo_url": "https://github.com/acme/repo",
+    "git_provider": "GITHUB",
+    "trigger_config": {
+      "push_event": {
+        "branch": "main"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "${bundle.target}/databricks.yml",
+        "deployment_mode": "default"
+      }
+    }
+  }
+}
+
 === Outside a Git repository
 
 >>> musterr [CLI] bundle deployment auto-deploy create
