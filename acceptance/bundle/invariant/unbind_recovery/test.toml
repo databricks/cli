@@ -1,0 +1,24 @@
+# Recording and replay need the fake server.
+Cloud = false
+# A fault would fail the reference command.
+FaultInjection = false
+
+# SUBTEST is <target>/crash/<event> (the event before the crash) or
+# <target>/interrupt/<step>/<before|after> (the request the backend started failing at).
+
+# Bug (deployment history): unbind removed the resource from the state (a WAL line, or the saved
+# state), then died or lost the service before it recorded the removal. The unbind run again finds
+# nothing in the state to remove, so it records nothing, and the service keeps listing the resource
+# and its permissions or grants. A config whose resource has no permissions passes the cuts after the
+# resource's own operation; the rule covers those too.
+EnvMatrixExclude.bug_dms_unbind_history_lost = [
+  "DMS=true",
+  "SUBTEST=*/crash/*/wal-1",
+  "SUBTEST=*/crash/deploy/local-files-1",
+  "SUBTEST=*/crash/deploy/wal-remove",
+  "SUBTEST=*/crash/deploy/write-bundle-deployments-versions",
+  "SUBTEST=*/crash/deploy/write-bundle-deployments-versions-operations-*",
+  "SUBTEST=*/interrupt/deploy/bundle-deployments/before",
+  "SUBTEST=*/interrupt/deploy/bundle-deployments-versions/*",
+  "SUBTEST=*/interrupt/deploy/bundle-deployments-versions-operations*/*",
+]

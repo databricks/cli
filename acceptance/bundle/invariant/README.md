@@ -37,6 +37,15 @@ Every killed case records the crashed suites' cut it is nearest to (`event`: the
 backend applied, `<node>/wal` or `deploy/finalized` after a WAL line or Finalize, `deploy/start`, or
 nothing when a write was in flight) and the rule that excludes that cut as a known bug (`known`).
 
+The recovery suites (`recovery.go`) check the other commands that change the state the same way:
+`bind_recovery` (bind a deployed resource after unbinding it, then deploy), `unbind_recovery`,
+`destroy_recovery` and `migrate_recovery` (migrate the Terraform state the `migrate` suite replays).
+For every resource the command acts on, each subtest stops the command at one point, as a crash
+between two of its writes and WAL lines (`<target>/crash/<event>`) or as a backend that fails from
+one of its requests on (`<target>/interrupt/<step>/<before|after>`), runs it again with
+`--force-lock`, and requires the backend, the engine state and the next plan to end as after the
+command that ran through. A bind run again may answer that the resource is already bound.
+
 To add a test, add a config to `configs/` and list it in `test.toml`. A config that needs setup
 before its deploy or cleanup after it (a table, an env var) gets a file in `configs/` named after
 it, whose `init` registers its hooks with `invariant.RegisterConfigHooks` (see `configs/feature.go`).
