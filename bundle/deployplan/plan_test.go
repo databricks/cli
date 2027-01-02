@@ -446,7 +446,11 @@ func TestLoadPlanFromFilePlanVersions(testingT *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "version 4 plan loads",
+			name:    "version 5 plan loads",
+			version: 5,
+		},
+		{
+			name:    "version 4 plan of an older CLI loads",
 			version: 4,
 		},
 		{
@@ -456,12 +460,12 @@ func TestLoadPlanFromFilePlanVersions(testingT *testing.T) {
 		{
 			name:    "version 2 plan is refused",
 			version: 2,
-			wantErr: "plan version mismatch: plan has version 2 (generated with CLI \"\"), but current version is 4",
+			wantErr: "plan version mismatch: plan has version 2 (generated with CLI \"\"), but current version is 5",
 		},
 		{
-			name:    "version 5 plan is refused",
-			version: 5,
-			wantErr: "plan version mismatch: plan has version 5 (generated with CLI \"\"), but current version is 4",
+			name:    "version 6 plan is refused",
+			version: 6,
+			wantErr: "plan version mismatch: plan has version 6 (generated with CLI \"\"), but current version is 5",
 		},
 	} {
 		testingT.Run(test.name, func(testingT *testing.T) {

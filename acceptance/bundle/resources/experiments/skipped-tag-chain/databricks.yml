@@ -1,0 +1,22 @@
+bundle:
+  name: skipped-tag-chain
+
+resources:
+  experiments:
+    e1:
+      name: /Users/${workspace.current_user.userName}/skipped-tag-chain-1
+      tags:
+        - key: owner
+          value: one
+    e2:
+      name: /Users/${workspace.current_user.userName}/skipped-tag-chain-2
+      tags:
+        - key: owner
+          value: two
+
+  jobs:
+    #TO_ADD:new_job:
+    #TO_ADD:  name: new job
+    reader:
+      name: reader
+      description: "tag is ${resources.experiments.e2.tags[0].value}"

@@ -1,0 +1,17 @@
+bundle:
+  name: alias-id-reference
+
+resources:
+  registered_models:
+    model1:
+      name: alias-id-reference
+      catalog_name: main
+      schema_name: default
+      #ALIAS:aliases:
+      #ALIAS:  - alias_name: champion
+      #ALIAS:    version_num: 1
+
+  #TO_ADD:jobs:
+  #TO_ADD:  reader:
+  #TO_ADD:    name: reader
+  #TO_ADD:    description: "alias id is ${resources.registered_models.model1.aliases[0].id}"

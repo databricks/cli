@@ -1,0 +1,2 @@
+Badness = '''Model tag changes are ignored (configs/models.yml, as in ../basic): the plans skip m1 and m2, which never get their configured owner tags (new_job's ID, later new_job2's; m2 the same value as m1), while the reader gets new_job2's ID, a tag m1 never holds. The plans should update m1 and m2 with those tags; the reader's value is then right.'''
+Cloud = false
