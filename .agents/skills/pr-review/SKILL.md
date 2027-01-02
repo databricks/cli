@@ -228,6 +228,15 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    lets an invalid input pass, check whether `bundle validate` or the
    deploy code still rejects it before the run (an API rejection at deploy
    time is a pass 9 claim), and flag the fix if nothing does.
+   List each form the changed input can take and run one probe per form:
+   every spelling config accepts for the same block (`targets` and the
+   deprecated `environments`), each path shape a reference can name (a
+   scalar leaf, a leaf below a list element, a whole list or map), each
+   directory layout the guarding condition covers, each combination of
+   write modes or flags the fixed function takes, and a remote equal to
+   the config as well as one that adds server-side fields. A fix that
+   covers the form in its test often misses a sibling form.
+   Table: `input | form | probe | result`
    For a race, write down its preconditions: which fault (a timeout, a
    lost response, a 5xx), which second actor, and how wide the window is.
    Then check what BASE does under the same interleaving. When BASE fails
