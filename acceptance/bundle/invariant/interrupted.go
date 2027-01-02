@@ -495,6 +495,17 @@ var remoteSettled = map[string]func(remote json.RawMessage) bool{
 		}
 		return json.Unmarshal(remote, &r) == nil && r.EndpointDetails.State.ConfigUpdate == "NOT_UPDATING"
 	},
+	// A run ends on its own: on AWS the plan after a failed wait can find it done, where the fake
+	// ends it on a read.
+	"job_runs": func(remote json.RawMessage) bool {
+		var r struct {
+			State struct {
+				LifeCycleState string `json:"life_cycle_state"`
+				ResultState    string `json:"result_state"`
+			} `json:"state"`
+		}
+		return json.Unmarshal(remote, &r) == nil && r.State.LifeCycleState == "TERMINATED" && r.State.ResultState == "SUCCESS"
+	},
 }
 
 // settled reports whether the plan's remote_state shows target settled, for a type in remoteSettled.
