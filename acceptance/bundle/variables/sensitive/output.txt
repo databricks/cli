@@ -95,3 +95,76 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 
 Found 1 error
+
+=== Sensitive variables of any type are redacted in validate -o json
+
+>>> withdir complex [CLI] bundle validate -o json | contains.py '!dummy-credential' '!271828' | jq .variables
+{
+  "credential_list": {
+    "default": "[redacted]",
+    "sensitive": true,
+    "type": "complex",
+    "value": "[redacted]"
+  },
+  "credentials": {
+    "default": "[redacted]",
+    "sensitive": true,
+    "type": "complex",
+    "value": "[redacted]"
+  },
+  "env": {
+    "default": "dev",
+    "value": "dev"
+  },
+  "pin": {
+    "default": "[redacted]",
+    "sensitive": true,
+    "value": "[redacted]"
+  }
+}
+
+=== Sensitive variables of any type are redacted in summary -o json
+
+>>> withdir complex [CLI] bundle summary -o json | contains.py '!dummy-credential' '!271828' | jq -c '.variables | map_values(.value)'
+{"credential_list":"[redacted]","credentials":"[redacted]","env":"dev","pin":"[redacted]"}
+
+=== A complex variable used in a secret's value is sensitive and redacted
+
+>>> withdir inferred-complex [CLI] bundle validate -o json | contains.py '!dummy-credential' | jq .variables
+{
+  "credentials": {
+    "description": "Set in the variable overrides file. Sensitive because a field of it is used as the value of a secret.",
+    "sensitive": true,
+    "type": "complex",
+    "value": "[redacted]"
+  }
+}
+
+=== A variable used in a secret's value is redacted when validation fails early
+$ bundle validate -o json --var early_credential=...
+Error: job undefined_job is not defined
+  at resources.jobs.undefined_job
+  in databricks.yml:17:19
+
+{"early_credential":{"description":"Sensitive because it is used as the value of a secret.","value":"[redacted]"}}
+
+=== Validate renders the JSON when loading stops before variables are initialized
+
+>>> withdir load-error musterr [CLI] bundle validate -o json | jq -c .variables
+Error: does-not-exist.yml defined in 'include' section does not match any files
+
+{"undeclared_body":null}
+
+=== A variable used in a secret's value is redacted in references when validation fails early
+
+>>> withdir early-error-references musterr [CLI] bundle validate -o json --include-references > out.json 2> err.txt
+Error: Variable used for secret value must not have a default value
+  at resources.secrets.example_secret.value
+  in databricks.yml:10:14
+     databricks.yml:18:14
+
+The variable "credential" used for the secret "example_secret" must not have a default value.
+A default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.
+Remove the default value and pass the secret value at deployment time using "--var", the BUNDLE_VAR_credential environment variable, or a variable overrides file.
+
+{"variables":{"default":"[redacted]"},"references":{}}

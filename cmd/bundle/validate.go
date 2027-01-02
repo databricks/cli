@@ -8,12 +8,12 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/render"
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/dynloc"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
@@ -36,11 +36,7 @@ func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle, withVariableOrigins 
 			return err
 		}
 	}
-	redactedRoot, err := dresources.RedactSensitiveConfigValues(&b.Config)
-	if err != nil {
-		return err
-	}
-	converted, err := convert.FromTyped(redactedRoot, b.Config.Value())
+	converted, err := dresources.RedactSensitiveConfigValues(&b.Config, validate.SensitiveVariables(b.Config.Value()))
 	if err != nil {
 		return err
 	}

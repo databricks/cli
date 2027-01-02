@@ -81,7 +81,7 @@ func TestInitializeVariablesInvalidFormat(t *testing.T) {
 	}
 
 	err := root.InitializeVariables([]string{"foo"})
-	assert.ErrorContains(t, err, "unexpected flag value for variable assignment: foo")
+	assert.EqualError(t, err, `unexpected flag value for variable assignment: expected "name=value"`)
 }
 
 func TestInitializeVariablesUndefinedVariables(t *testing.T) {

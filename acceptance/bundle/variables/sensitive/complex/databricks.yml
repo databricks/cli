@@ -1,0 +1,20 @@
+bundle:
+  name: sensitive-complex
+
+variables:
+  env:
+    default: dev
+  credentials:
+    type: complex
+    sensitive: true
+    default:
+      token: dummy-credential-${var.env}
+  credential_list:
+    type: complex
+    sensitive: true
+    default:
+      - dummy-credential-1
+      - dummy-credential-2
+  pin:
+    sensitive: true
+    default: 271828
