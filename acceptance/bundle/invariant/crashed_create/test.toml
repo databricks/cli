@@ -244,22 +244,6 @@ EnvMatrixExclude.create_not_recorded_zero_ops_agents = [
   "SUBTEST=zero_ops_agents.*/write-zero-ops-agents",
 ]
 
-# Bug: the WAL recorded the create, then a request that finishes it (an update, a publish, a
-# subscription) applied before the process died. The remote already matches the config, so the
-# plan skips the resource and the state never gets the fields that request set.
-EnvMatrixExclude.follow_up_lost_catalogs = [
-  "INPUT_CONFIG=catalog_optional_fields.yml.tmpl",
-  "SUBTEST=catalogs.*/write-unity-catalog-catalogs-patch",
-]
-EnvMatrixExclude.follow_up_lost_dashboards = [
-  "INPUT_CONFIG=dashboard.yml.tmpl",
-  "SUBTEST=dashboards.*/write-lakeview-dashboards-published",
-]
-EnvMatrixExclude.follow_up_lost_zero_ops_agents = [
-  "INPUT_CONFIG=zero_ops_agent_notifications.yml.tmpl",
-  "SUBTEST=zero_ops_agents.*/write-zero-ops-agents-notificationSubscription",
-]
-
 # For speed, not a gap: job_run's deploy waits for the run. Drops its cuts after the deploy's own
 # events, which the other configs cover, including the cut just before its first node event.
 EnvMatrixExclude.slow_deploy_cuts_job_run = [

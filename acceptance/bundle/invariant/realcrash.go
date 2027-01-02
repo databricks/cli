@@ -688,7 +688,7 @@ func (ic *crashInterceptor) Responded(r testserver.RecordedRequest) {
 }
 
 // bugRulePrefixes name the crashed_create and crashed_update rule families that exclude a bug.
-var bugRulePrefixes = []string{"create_not_recorded_", "follow_up_lost_", "bug_"}
+var bugRulePrefixes = []string{"create_not_recorded_", "bug_"}
 
 // RealCrashRecord is the summary of a real-crash case. With Variant and Seed, the test reruns it
 // (see README.md).
