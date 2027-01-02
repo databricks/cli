@@ -208,9 +208,12 @@ func TestUseUploadEngine(t *testing.T) {
 }
 
 func TestMultipartUploadEnabled(t *testing.T) {
+	// Unset for this test, whatever the shell sets.
+	t.Setenv(multipartUploadEnvVar, "")
+	require.NoError(t, os.Unsetenv(multipartUploadEnvVar))
 	ctx := t.Context()
-	if MultipartUploadEnabled(ctx) {
-		t.Error("multipart upload must be disabled by default")
+	if !MultipartUploadEnabled(ctx) {
+		t.Error("multipart upload must be enabled by default")
 	}
 	for _, on := range []string{"true", "1", "yes", "on"} {
 		if !MultipartUploadEnabled(env.Set(ctx, multipartUploadEnvVar, on)) {
