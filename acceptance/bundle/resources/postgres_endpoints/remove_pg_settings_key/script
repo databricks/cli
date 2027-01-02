@@ -30,4 +30,4 @@ step remove
 
 title "Remove the whole settings block"
 grep -v REMOVE_SETTINGS databricks.yml > tmp.yml && mv tmp.yml databricks.yml
-step remove_block musterr
+step remove_block
