@@ -1,6 +1,19 @@
 
 >>> musterr uv run [UV_ARGS] -q [CLI] bundle validate
-Error: unexpected updated resources: [{jobs my_job}]
+Error: multiple resources or scripts have been defined with the same key: my_job
+  at resources.jobs.my_job
+  in databricks.yml:13:7
+     resources.py:9:1
+
+Error: multiple resources or scripts have been defined with the same key: other_job
+  at resources.jobs.other_job
+  in databricks.yml:15:7
+     resources.py:8:1
+
+Error: multiple resources or scripts have been defined with the same key: my_pipeline
+  at resources.pipelines.my_pipeline
+  in databricks.yml:18:7
+     resources.py:7:1
 
 Name: my_project
 Target: default
@@ -8,4 +21,4 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/my_project/default
 
-Found 1 error
+Found 3 errors

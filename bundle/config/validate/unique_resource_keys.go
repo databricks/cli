@@ -11,6 +11,12 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
+// DuplicateResourceKeySummary is the error summary for a resource or script key
+// defined more than once.
+func DuplicateResourceKeySummary(key string) string {
+	return "multiple resources or scripts have been defined with the same key: " + key
+}
+
 // This mutator validates that:
 //
 //  1. Each resource key is unique across different resource types. No two resources
@@ -117,7 +123,7 @@ func (m *uniqueResourceKeys) Apply(ctx context.Context, b *bundle.Bundle) diag.D
 		// If there are multiple resources with the same key, report an error.
 		diags = append(diags, diag.Diagnostic{
 			Severity:  diag.Error,
-			Summary:   "multiple resources or scripts have been defined with the same key: " + k,
+			Summary:   DuplicateResourceKeySummary(k),
 			Locations: v.locations,
 			Paths:     v.paths,
 		})

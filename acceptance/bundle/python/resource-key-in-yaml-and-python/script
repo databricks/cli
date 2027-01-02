@@ -1,4 +1,4 @@
-# The job my_job is declared in databricks.yml and again in resources.py.
+# The jobs my_job and other_job and the pipeline my_pipeline are declared in databricks.yml and again in resources.py.
 trace musterr uv run $UV_ARGS -q $CLI bundle validate
 
 rm -fr .databricks __pycache__
