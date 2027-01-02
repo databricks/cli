@@ -16,8 +16,8 @@ import (
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 )
 
-// createTimeSkew is how much earlier than our first create request a found resource's create time
-// may be, to allow for clock skew, and still count as created by that request.
+// createTimeSkew is how much earlier than the create request it is checked against (see checkWindow)
+// a found resource's create time may be, to allow for clock skew, and still count as created by it.
 const createTimeSkew = time.Minute
 
 // createRecovery describes a create request that failed, for a resource whose name the bundle
@@ -212,7 +212,8 @@ func (rc createRecovery[T, R]) checkCreatedInWindow(ctx context.Context, found *
 // CheckCreated returns nil if remote, the resource a create request named name found after it failed
 // with createErr, was created by this deployment, and otherwise the error to report instead. It is
 // the window and creator check of recoverCreate, for a resource whose config has a create_time_field
-// and, if it has one, a creator_field. start is when the create request was first sent.
+// and, if it has one, a creator_field. start is when the create request was first sent, or, after a
+// deletion freed the name, when it was repeated.
 func (a *Adapter) CheckCreated(ctx context.Context, name string, remote any, start time.Time, createErr error) error {
 	created, ok := a.createTime(remote)
 	if a.creatorPath == nil {
@@ -221,8 +222,8 @@ func (a *Adapter) CheckCreated(ctx context.Context, name string, remote any, sta
 	return checkWindow(ctx, name, start, created, ok, a.creator(remote), true, createErr)
 }
 
-// checkWindow returns nil if a resource found by name was created no earlier than the first create
-// request, start, allowing for clock skew, and by the deploying identity when checkCreator is set.
+// checkWindow returns nil if a resource found by name was created no earlier than start, the create
+// request it is checked against, allowing for clock skew, and by the deploying identity when checkCreator is set.
 // ok is false when the response omits the create time.
 func checkWindow(ctx context.Context, name string, start, created time.Time, ok bool, creator string, checkCreator bool, createErr error) error {
 	// Without the time check, a resource that existed before the deploy would be taken over:
