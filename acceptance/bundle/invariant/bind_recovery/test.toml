@@ -1,0 +1,35 @@
+# Recording and replay need the fake server.
+Cloud = false
+# A fault would fail the reference command.
+FaultInjection = false
+
+# SUBTEST is <target>/crash/<event> (the event before the crash) or
+# <target>/interrupt/<step>/<before|after> (the request the backend started failing at).
+
+# Bug: bind died while the WAL of its temporary state (resources.json.temp-bind.wal) existed. Every
+# later bind fails with "unexpected WAL file found" until the file is deleted by hand, and a deploy
+# meanwhile creates a second copy of the resource that is no longer bound.
+EnvMatrixExclude.bug_stale_temp_bind_wal = [
+  "SUBTEST=*/crash/deploy/wal-create",
+  "SUBTEST=*/crash/deploy/wal-header",
+  "SUBTEST=*/crash/*/wal-1",
+  "SUBTEST=*/crash/deploy/local-files-2",
+  "SUBTEST=*/crash/deploy/wal-create-wal",
+  "SUBTEST=*/crash/deploy/wal-header-wal",
+  "SUBTEST=*/crash/*/wal-2",
+  "SUBTEST=*/crash/deploy/local-files-3",
+]
+
+# Bug (deployment history): bind renamed the bound state into place, then died or lost the service
+# before it recorded the binding. The bind run again answers "already bound" and records nothing,
+# and a deploy that has nothing to change for the resource records nothing either, so the service
+# never lists it. Jobs and pipelines pass: the deploy after the bind updates them, which records
+# them. The rule covers those configs too.
+EnvMatrixExclude.bug_dms_bind_history_lost = [
+  "DMS=true",
+  "SUBTEST=*/crash/deploy/local-files-4",
+  "SUBTEST=*/crash/deploy/write-bundle-deployments-versions",
+  "SUBTEST=*/interrupt/deploy/bundle-deployments/before",
+  "SUBTEST=*/interrupt/deploy/bundle-deployments-versions/*",
+  "SUBTEST=*/interrupt/deploy/bundle-deployments-versions-operations*/before",
+]

@@ -22,6 +22,7 @@ import (
 	"github.com/databricks/cli/acceptance/bundle/invariant"
 	// Each suite registers itself in its package's init.
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/auto-migrate"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/bind_recovery"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/cloud_sweep"
 
 	// Each config with hooks registers them in its file's init.
@@ -31,11 +32,14 @@ import (
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/crashed_update"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/delete_idempotent"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/destroy_idempotent"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/destroy_recovery"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/field_ops"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/interrupted_create"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/interrupted_update"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/migrate"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/migrate_recovery"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/no_drift"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/unbind_recovery"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/validate_bitmap"
 
 	"github.com/databricks/cli/acceptance/fixtures/oldcli"

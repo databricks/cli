@@ -1,0 +1,35 @@
+# Recording and replay need the fake server.
+Cloud = false
+# A fault would fail the reference command.
+FaultInjection = false
+
+# SUBTEST is bundle/crash/<event> (the event before the crash) or
+# bundle/interrupt/<step>/<before|after> (the request the backend started failing at).
+
+# Bug: destroy deleted the bundle's root in the workspace, then stopped before it removed the local
+# state. The destroy run again finds "No active deployment found to destroy!" and returns, leaving
+# .databricks/bundle/default/resources.json, with the ids of deleted resources, and the sync
+# snapshot behind.
+EnvMatrixExclude.bug_destroy_local_state_left = [
+  "SUBTEST=bundle/crash/deploy/write-workspace-delete",
+  "SUBTEST=bundle/crash/deploy/write-workspace-delete-post",
+  "SUBTEST=bundle/interrupt/deploy/workspace-delete/after",
+]
+
+# Bug (deployment history): destroy stopped after its last resource delete and before it completed
+# its history version and deleted the deployment. The destroy run again plans nothing to delete, and
+# with nothing to stage it opens no version, so it never deletes the deployment: the service keeps an
+# active deployment that lists the deleted resources. When the first run already deleted the
+# deployment, the run again creates a new, empty one (prepareDestroyHistory) and leaves it. A cut
+# after a resource delete with other deletes still to do passes; */wal-1 covers those too.
+EnvMatrixExclude.bug_dms_destroy_history_left = [
+  "DMS=true",
+  "SUBTEST=bundle/crash/*/wal-1",
+  "SUBTEST=bundle/crash/deploy/local-files-1",
+  "SUBTEST=bundle/crash/deploy/local-files-2",
+  "SUBTEST=bundle/crash/deploy/wal-remove",
+  "SUBTEST=bundle/crash/deploy/write-bundle-deployments*",
+  "SUBTEST=bundle/interrupt/deploy/bundle-deployments-versions-*/*",
+  "SUBTEST=bundle/interrupt/deploy/bundle-deployments-delete/*",
+  "SUBTEST=bundle/interrupt/deploy/workspace-delete/before",
+]
