@@ -30,8 +30,8 @@ title "DATABRICKS_AITOOLS_AUTO_INSTALL on keeps the opt-out: neither"
 trace DATABRICKS_AITOOLS_AUTO_INSTALL=true $CLI jobs list
 trace print_events
 
-# The opted-out runs settled this CLI version, so nothing installs on it.
-title "after auto-install enable: both again"
+# The consent forgets the settled version, so the next command installs and neither line is due.
+title "after auto-install enable: installed, so neither"
 trace $CLI aitools auto-install enable
 trace $CLI jobs list
 trace print_events

@@ -30,7 +30,8 @@ const EnvVar = "DATABRICKS_AITOOLS_AUTO_INSTALL"
 
 // State is what auto-install remembers across CLI versions.
 type State struct {
-	// LastVersion is the CLI version auto-install last ran for.
+	// LastVersion is the CLI version auto-install last ran for. A new consent
+	// clears it (see SetConsent).
 	LastVersion string `json:"last_version,omitempty"`
 
 	// Attempts counts the failed attempts for LastVersion. It is 0 once a run
@@ -46,8 +47,8 @@ type State struct {
 	// LastRun is when the last settled run or failed gate lookup occurred.
 	// Auto-install runs again on the same CLI version once CheckInterval has
 	// passed since LastRun, or since LastAttempt while failed attempts are
-	// recorded. A zero value (a state written by an older CLI) is due
-	// immediately.
+	// recorded. A zero value (a state written by an older CLI, or a version
+	// that only CI or an opt-out settled) is due immediately.
 	LastRun time.Time `json:"last_run,omitzero"`
 
 	// OptedOut turns auto-install off for every later version. It is set by
@@ -194,7 +195,9 @@ func setConsent(s *State, c Consent) {
 }
 
 // SetConsent stores the user's answer c, keeping the rest of the state, and
-// returns the answer stored before. A state file that cannot be read is
+// returns the answer stored before. A consent the user had not given before
+// also forgets the last run (LastVersion, Attempts, LastAttempt, LastRun), so
+// the next eligible run installs on the same CLI version. A state file that cannot be read is
 // replaced: the user's explicit choice matters more than a broken record.
 // Where the state lock cannot be taken at all (a filesystem without locks),
 // it writes without it: auto-install cannot run there, so nothing else writes
@@ -216,6 +219,14 @@ func SetConsent(ctx context.Context, c Consent) (previous Consent, err error) {
 	}
 	previous = s.Consent()
 	setConsent(&s, c)
+	// A run that settled the version before the user agreed installed
+	// nothing, so it must not hold back the install the user just agreed to.
+	if c == ConsentGiven && previous != ConsentGiven {
+		s.LastVersion = ""
+		s.Attempts = 0
+		s.LastAttempt = time.Time{}
+		s.LastRun = time.Time{}
+	}
 	return previous, save(ctx, s)
 }
 

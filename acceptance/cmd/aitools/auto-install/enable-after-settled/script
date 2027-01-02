@@ -1,0 +1,73 @@
+# A run that settled the version without installing, by CI, by the
+# environment's opt-out or by a stored opt-out, before or after the user
+# turns auto-install on, does not hold back the install: the next eligible
+# command of the same version installs.
+gate true
+
+title "settled in CI: enable installs on the next command"
+use_home ci-home
+trace CI=true $CLI jobs list
+trace print_telemetry
+trace $CLI aitools auto-install enable
+trace print_consent_events
+trace auto_install_state
+trace $CLI jobs list --log-file LOG.ci --log-level debug
+contains.py "!auto-install: skipped: already_ran" < LOG.ci > LOG.ci-checked
+trace print_telemetry
+trace cursor_skills
+trace auto_install_state
+
+title "settled by DATABRICKS_AITOOLS_AUTO_INSTALL=false: enable installs on the next command"
+use_home env-home
+trace DATABRICKS_AITOOLS_AUTO_INSTALL=false $CLI jobs list
+trace print_telemetry
+trace $CLI aitools auto-install enable
+trace print_consent_events
+trace $CLI jobs list --log-file LOG.env --log-level debug
+contains.py "!auto-install: skipped: already_ran" < LOG.env > LOG.env-checked
+trace print_telemetry
+trace cursor_skills
+
+title "settled after auto-install disable: enable installs on the next command"
+use_home disable-home
+trace $CLI aitools auto-install disable
+trace print_consent_events
+trace $CLI jobs list
+trace print_telemetry
+trace $CLI aitools auto-install enable
+trace print_consent_events
+trace $CLI jobs list --log-file LOG.disable --log-level debug
+contains.py "!auto-install: skipped: already_ran" < LOG.disable > LOG.disable-checked
+trace print_telemetry
+trace cursor_skills
+
+title "an enable that changes nothing keeps the settled version"
+trace $CLI aitools auto-install enable
+trace print_consent_events
+trace auto_install_state
+trace $CLI jobs list --log-file LOG.again --log-level debug
+contains.py "auto-install: skipped: already_ran" < LOG.again > LOG.again-checked
+trace print_telemetry
+
+title "CI between enable and the next command: the next command installs"
+use_home ci-between-home
+trace $CLI aitools auto-install enable
+trace print_consent_events
+trace CI=true $CLI jobs list
+trace print_telemetry
+trace auto_install_state
+trace $CLI jobs list --log-file LOG.ci-between --log-level debug
+contains.py "!auto-install: skipped: already_ran" < LOG.ci-between > LOG.ci-between-checked
+trace print_telemetry
+trace cursor_skills
+
+title "DATABRICKS_AITOOLS_AUTO_INSTALL=false between enable and the next command: the next command installs"
+use_home env-between-home
+trace $CLI aitools auto-install enable
+trace print_consent_events
+trace DATABRICKS_AITOOLS_AUTO_INSTALL=false $CLI jobs list
+trace print_telemetry
+trace $CLI jobs list --log-file LOG.env-between --log-level debug
+contains.py "!auto-install: skipped: already_ran" < LOG.env-between > LOG.env-between-checked
+trace print_telemetry
+trace cursor_skills

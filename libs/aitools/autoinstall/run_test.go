@@ -190,6 +190,45 @@ func TestRecordStoresTheLastFailedAttempt(t *testing.T) {
 	assert.Equal(t, State{LastVersion: "1.30.0", LastRun: at.UTC(), ID: "machine"}, s, "a settled version clears last attempt and records last run")
 }
 
+// TestRecordSkippedStartsNoCooldown checks that a run CI or an opt-out skipped
+// after the consent settles the version for those runs, but lets the next
+// eligible run install, and that it keeps the cooldown of a failed attempt.
+func TestRecordSkippedStartsNoCooldown(t *testing.T) {
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	for _, tc := range []struct {
+		name       string
+		state      State
+		want       State
+		wantReason Reason
+	}{
+		{
+			name:       "after the consent",
+			state:      State{ID: "machine", Consented: true},
+			want:       State{ID: "machine", Consented: true, LastVersion: "1.30.0"},
+			wantReason: ReasonRun,
+		},
+		{
+			name:       "after a failed attempt",
+			state:      State{ID: "machine", Consented: true, LastVersion: "1.30.0", Attempts: 1, LastAttempt: now},
+			want:       State{ID: "machine", Consented: true, LastVersion: "1.30.0", LastRun: now},
+			wantReason: ReasonAlreadyRan,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+			require.NoError(t, save(ctx, tc.state))
+			require.NoError(t, RecordSkipped(ctx, "1.30.0", "machine"))
+			s, err := Load(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, s)
+			in := Inputs{State: s, Version: "1.30.0", Now: now.Add(time.Minute), GateOn: true, Bucket: HoldoutPercent}
+			assert.Equal(t, tc.wantReason, Decide(in))
+			in.CI = true
+			assert.Equal(t, ReasonAlreadyRan, Decide(in), "CI stays settled")
+		})
+	}
+}
+
 func TestRecordGateFailure(t *testing.T) {
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.FixedZone("UTC+2", 2*60*60))
