@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/clicompat"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/versioncheck"
 	"golang.org/x/mod/semver"
@@ -57,7 +58,7 @@ var HTTPClient = sync.OnceValue(func() *http.Client {
 	t.MaxIdleConnsPerHost = FetchConcurrency * 2
 	return &http.Client{
 		Timeout:   30 * time.Second,
-		Transport: t,
+		Transport: httptransport.RetryPublicReads(t, MaxFetchBodySize),
 	}
 })
 

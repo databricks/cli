@@ -26,6 +26,7 @@ import (
 	"github.com/databricks/cli/libs/clicompat"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -2016,6 +2017,8 @@ func TestResolveReleaseLatestReleaseLookupFails(t *testing.T) {
 }
 
 func TestFetchSkillsManifestWithFallback(t *testing.T) {
+	// The fetch client retries a 5xx; shorten its pauses.
+	t.Setenv(retry.IntervalMsVariable, "1")
 	const missingRef = "v9.9.9"
 	setBuildVersion(t, "1.22.0")
 	fallbackVersion, err := clicompat.ResolveEmbeddedAgentSkillsVersion()
@@ -2217,6 +2220,8 @@ func TestFetchLatestSkillsReleaseRefUnusableResponse(t *testing.T) {
 }
 
 func TestFetchErrorsCarryStage(t *testing.T) {
+	// The fetch client retries a 5xx; shorten its pauses.
+	t.Setenv(retry.IntervalMsVariable, "1")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}))

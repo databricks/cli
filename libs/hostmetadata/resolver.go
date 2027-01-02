@@ -9,8 +9,6 @@ package hostmetadata
 import (
 	"context"
 	"errors"
-	"io"
-	"net"
 	"net/http"
 	"time"
 
@@ -166,11 +164,7 @@ func shouldRetryFetch(err error) bool {
 // client retries a reset only before the response starts, and returns a failed
 // body read as is.
 func isClosedConnection(err error) bool {
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || httptransport.IsStreamError(err) {
-		return true
-	}
-	opErr, ok := errors.AsType[*net.OpError](err)
-	return ok && opErr.Op == "read"
+	return httptransport.IsClosedConnection(err)
 }
 
 // transientAPIErrors are the sentinels the SDK's refresh client unwraps a

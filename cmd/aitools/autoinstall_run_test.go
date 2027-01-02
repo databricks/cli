@@ -26,6 +26,7 @@ import (
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/process"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -1761,6 +1762,9 @@ func TestAutoInstallReportsNoLatestReleaseWhenEveryAgentHasThePlugin(t *testing.
 // A failed update reports the release the machine was on, and no other.
 func TestAutoInstallReportsTheReleaseBeforeAFailedRun(t *testing.T) {
 	setupAutoInstallHome(t, "")
+	// The fetch client retries a 5xx; shorten its pauses. After the setup, which clears the
+	// environment.
+	t.Setenv(retry.IntervalMsVariable, "1")
 	t.Setenv("DATABRICKS_SKILLS_BASE_URL", serveReleases(t, nil))
 	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.0")
 	assert.Equal(t, [][4]string{{"INSTALLED", "", "0.2.0", ""}}, releases(runAutoInstallEvents(t, "1.30.0")))

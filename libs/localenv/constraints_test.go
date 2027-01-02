@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -273,4 +274,23 @@ dev = ["databricks-connect~=17.2.0"]
 `))
 	require.NoError(t, err)
 	assert.Empty(t, deps)
+}
+
+func TestFetchConstraintsRetriesA503(t *testing.T) {
+	t.Setenv(retry.IntervalMsVariable, "1")
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if requests == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte(sampleToml))
+	}))
+	defer srv.Close()
+
+	c, err := FetchConstraints(t.Context(), srv.URL, "serverless/serverless-v4", t.TempDir(), false)
+	require.NoError(t, err)
+	assert.False(t, c.FromCache)
+	assert.Equal(t, 2, requests)
 }

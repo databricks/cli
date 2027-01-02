@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"net"
 	"net/http/httptrace"
+	"sync/atomic"
 	"time"
 
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/httptransport"
 )
 
 // The first-answer wait and the budget are variables so that a test can widen
@@ -87,14 +89,27 @@ func (e *budgetExpired) Error() string { return fmt.Sprintf("timed out after %s"
 func withLiveBudget[T any](ctx context.Context, plan budgetPlan, call func(context.Context) (T, error)) (T, error) {
 	callCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
+	start := time.Now()
 	total := time.AfterFunc(plan.total, func() { cancel(&budgetExpired{plan.total}) })
 	defer total.Stop()
 	first := time.AfterFunc(plan.firstAnswer, func() { cancel(&budgetExpired{plan.firstAnswer}) })
 	defer first.Stop()
+	var answered atomic.Bool
 	// Context tracing also observes clients outside skills, such as the
 	// compatibility-manifest client, without replacing their transports.
 	callCtx = httptrace.WithClientTrace(callCtx, &httptrace.ClientTrace{
-		GotFirstResponseByte: func() { first.Stop() },
+		GotFirstResponseByte: func() {
+			first.Stop()
+			answered.Store(true)
+		},
+	})
+	// The timers cancel the call, so the retries of the skills client learn from this when that
+	// happens, and return the last answer rather than pause into a timeout.
+	callCtx = httptransport.WithCancelAt(callCtx, func() (time.Time, bool) {
+		if answered.Load() {
+			return start.Add(plan.total), true
+		}
+		return start.Add(min(plan.firstAnswer, plan.total)), true
 	})
 	v, err := call(callCtx)
 	// Only a failure that is the cancel itself is a timeout: a 404 or an
