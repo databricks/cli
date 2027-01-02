@@ -31,9 +31,8 @@ import (
 // Parent-managed deletes are reported after the graph finishes so their cascades can be verified.
 //
 // currentUser is the deploying principal's user name (workspace.current_user.userName). Create
-// recovery compares it with the creator of a resource found after a failed create request (a
-// Unity Catalog resource, an app, a cluster policy or a database instance), so that a resource
-// another user created under the same name is not taken over.
+// recovery compares it with the creator of a resource found after a failed create request, so
+// that a resource another user created under the same name is not taken over.
 func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.WorkspaceClient, plan *deployplan.Plan, currentUser string, reportApplied bool) {
 	if plan == nil {
 		panic("Planning is not done")

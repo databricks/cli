@@ -44,7 +44,7 @@ func (s *FakeWorkspace) ExternalLocationsCreate(req Request) Response {
 		EncryptionDetails: createRequest.EncryptionDetails,
 		FileEventQueue:    createRequest.FileEventQueue,
 		CreatedAt:         s.nowMilli(),
-		CreatedBy:         s.CurrentUser().UserName,
+		CreatedBy:         creatorOf(req),
 		UpdatedBy:         s.CurrentUser().UserName,
 		MetastoreId:       TestMetastore.MetastoreId,
 		Owner:             s.CurrentUser().UserName,

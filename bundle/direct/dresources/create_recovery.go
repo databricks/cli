@@ -241,7 +241,12 @@ func checkWindow(ctx context.Context, name string, start, created time.Time, ok 
 		log.Warnf(ctx, "checking who created %s: the deploying identity is not known", name)
 		return createErr
 	}
-	if creator != me {
+	if creator == "" {
+		return &recoveryError{msg: name + " exists but does not name its creator, so it is not known to be created by this deployment", err: createErr}
+	}
+	// User names are unique regardless of case, and a service may report one in another case
+	// than /Me does.
+	if !strings.EqualFold(creator, me) {
 		return &recoveryError{msg: fmt.Sprintf("%s exists but was created by %s, not by the deploying identity %s", name, creator, me), err: createErr}
 	}
 	return nil
