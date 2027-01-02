@@ -1,0 +1,4 @@
+
+=== the SDK that --debug logs with DATABRICKS_CLI_GO_SDK unset
+
+=== the SDK that --debug logs with DATABRICKS_CLI_GO_SDK=legacy
