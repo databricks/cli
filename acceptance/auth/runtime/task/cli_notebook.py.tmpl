@@ -1,0 +1,89 @@
+# Databricks notebook source
+%pip install $TASK_WHEEL_WORKSPACE_PATHS
+
+# COMMAND ----------
+import contextlib
+import io
+import ipaddress
+import json
+import os
+import re
+import subprocess
+import sys
+import sysconfig
+import urllib.parse
+from pathlib import Path
+
+# The same checks as the Python task, from a notebook: the workspace filesystem
+# serves the credential of the notebook command that started the CLI. The script
+# isn't on this machine's disk in every environment, so the CLI exports it.
+scripts = Path(sysconfig.get_path("scripts"))
+cli = next(
+    str(d / "databricks")
+    for d in [scripts] + [Path(p).parent.parent.parent / "bin" for p in sys.path] + [Path(p) / "bin" for p in sys.path]
+    if (d / "databricks").is_file() and str(d) != "/usr/local/bin"
+)
+env = {k: v for k, v in os.environ.items() if not k.startswith("DATABRICKS_") or k == "DATABRICKS_RUNTIME_VERSION"}
+# For the %sh cell: the Python on its PATH isn't always this one.
+Path("/tmp/runtime_auth_$UNIQUE_NAME.cli").write_text(cli)
+
+# COMMAND ----------
+%sh
+# The CLI from a %sh cell, as a notebook user runs it, with no DATABRICKS_* settings.
+cli="$(cat /tmp/runtime_auth_$UNIQUE_NAME.cli)"
+for name in $(env | sed -n 's/^\(DATABRICKS_[A-Z_]*\)=.*/\1/p'); do
+  [ "$name" = DATABRICKS_RUNTIME_VERSION ] || unset "$name"
+done
+if user=$("$cli" current-user me -o json 2> /tmp/runtime_auth_$UNIQUE_NAME.sh.err | python3 -c 'import json, sys; print(json.load(sys.stdin)["userName"])'); then
+  echo "%sh user: $user" > /tmp/runtime_auth_$UNIQUE_NAME.sh.txt
+else
+  # Only runtime auth's reason: the rest of the error names paths that differ between computes.
+  echo "%sh: no credentials: $(sed -n 's/.*Runtime auth: \(.*\)\. Config: .*/\1/p' /tmp/runtime_auth_$UNIQUE_NAME.sh.err)" > /tmp/runtime_auth_$UNIQUE_NAME.sh.txt
+fi
+
+# COMMAND ----------
+sh_result = Path("/tmp/runtime_auth_$UNIQUE_NAME.sh.txt").read_text()
+
+
+def databricks(*args):
+    return subprocess.run([cli, *args], env=env, capture_output=True, text=True)
+
+
+auth_type = json.loads(databricks("auth", "describe", "-o", "json").stdout)["details"]["auth_type"]
+if not auth_type:
+    # Compute that serves no credential, where the CLI can't export cli_in_task.py:
+    # report what it would, and stop.
+    try:
+        raw = Path("/Workspace/.proc/self/host").read_text().strip()
+        u = urllib.parse.urlparse(raw if "://" in raw else "https://" + raw)
+        try:
+            ip = ipaddress.ip_address(u.hostname or "")
+            where = "loopback address" if ip.is_loopback else "private address" if ip.is_private else "address"
+        except ValueError:
+            where = "URL on a name"
+        host_kind = f"{u.scheme} {where}"
+    except FileNotFoundError:
+        host_kind = "missing"
+    except PermissionError:
+        host_kind = "permission denied"
+    reasons = []
+    for line in databricks("current-user", "me", "--log-level", "debug").stderr.splitlines():
+        match = re.search(r"Debug: (runtime auth: .*?)(?: pid=\d+.*)?$", line)
+        if match and match.group(1) not in reasons:
+            reasons.append(match.group(1))
+    dbutils.notebook.exit(sh_result + "\n".join([f"host file: {host_kind}", "auth type: none", *reasons]) + "\n")
+
+export = databricks("workspace", "export", "$TASK_DIR/cli_in_task.py", "--format", "AUTO")
+if export.returncode != 0:
+    raise SystemExit(f"databricks workspace export failed with exit code {export.returncode}:\n{export.stderr}")
+
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    try:
+        namespace = {"__name__": "cli_in_task"}
+        exec(compile(export.stdout, "cli_in_task.py", "exec"), namespace)
+        namespace["main"]("$TASK_DIR", "$UNIQUE_NAME", "notebook", "$TASK_SCENARIO")
+    except SystemExit as e:
+        print(e)
+
+dbutils.notebook.exit(sh_result + out.getvalue())

@@ -1,0 +1,3 @@
+# The test workspaces have no SPOG (unified) host, so this runs against the local
+# test server only, whose job tasks see one.
+Cloud = false
