@@ -188,7 +188,7 @@ const (
 // BINARY_UPLOAD_FAILED events.
 //
 // A DOWNLOAD failure can carry both the GitHub and the PyPI error. The class then describes the
-// GitHub error, unless only the PyPI one matches a class.
+// GitHub error, unless only the PyPI one matches a class; DIGEST_MISMATCH wins over both.
 type SshTunnelBinaryUploadError string
 
 const (
@@ -199,6 +199,10 @@ const (
 
 	// The API answered 401 or 403, or the workspace denied access to the path.
 	SshTunnelBinaryUploadErrorPermissionDenied SshTunnelBinaryUploadError = "PERMISSION_DENIED"
+
+	// A downloaded archive, from GitHub or PyPI, held a binary whose SHA-256 digest is not the one
+	// this CLI carries for its release.
+	SshTunnelBinaryUploadErrorDigestMismatch SshTunnelBinaryUploadError = "DIGEST_MISMATCH"
 
 	// The API, or something on the way to it, answered 413.
 	SshTunnelBinaryUploadErrorRequestTooLarge SshTunnelBinaryUploadError = "REQUEST_TOO_LARGE"

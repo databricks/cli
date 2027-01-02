@@ -25,6 +25,14 @@ var (
 	buildTimestamp  string = "0"
 )
 
+// SHA-256 digests of the Linux binaries of the same release, in hex. The release
+// build sets them in the binaries it builds after the Linux ones (see "Linux
+// binary digests" in .goreleaser.yaml); they are empty in every other build.
+var (
+	buildLinuxAmd64SHA256 string = ""
+	buildLinuxArm64SHA256 string = ""
+)
+
 // SetBuildVersion sets the build version for testing purposes.
 func SetBuildVersion(version string) {
 	buildVersion = version
