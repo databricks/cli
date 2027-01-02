@@ -804,13 +804,20 @@ short list if there are several.
    holds at TARGET and nobody has answered it. A reply with a reason the
    maintainers accepted answers it, and so does a commit that fixes it, with
    or without a reply. Check a claimed fix before counting it:
-   - The commit a "Fixed in <sha>" reply names is on the PR:
-     `git merge-base --is-ancestor <sha> "$TARGET"`. After a squash or a
-     force-push it may not be; then find the change at `TARGET` instead.
+   - The commit a "Fixed in <sha>" reply names is on the PR: run
+     `git fetch origin pull/<number>/head` (a short sha does not fetch),
+     then `git merge-base --is-ancestor <sha>` against `"$TARGET"` (exit 0)
+     and against `"$BASE"` (exit 1). Exit 128 means the object is missing,
+     not that it is off the branch. After a
+     squash or a force-push the sha may be gone; find the change at
+     `TARGET` instead.
    - The fix covers every path the ask named, not only the first one.
-   - A test the reply or the commit names fails when you revert the fix in
-     a scratch copy. When you say a test still passes with the fix
-     reverted, name the tests you ran.
+   - A test the reply or the commit names fails without the fix. Check it
+     the way pass 9 does: read the Regression test report first, and
+     revert locally only the part the test targets when the report cannot
+     tell. When you say a test still passes with the fix reverted, name
+     the tests you ran.
+
    Bot threads count like any other, and any open thread that is a nit
    gets no step 5 follow-up and is not repeated. A point that only an
    earlier review's body makes has no thread, so it cannot be an open
