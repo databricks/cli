@@ -12,12 +12,6 @@ python/docs/images/databricks-logo.svg
 **/*.whl
 **/*.deflate
 
-# new lines are recorded differently on windows and unix.
-# In unix: "raw_body": "hello, world\n"
-# In windows: "raw_body": "hello, world\r\n"
-# In order to prevent that difference, hello.txt does not have a trailing newline.
-acceptance/selftest/record_cloud/volume-io/hello.txt
-
 # Exact contents and sizes are part of the expected output (cat prints abcd, ls reports size 3).
 acceptance/cmd/fs/basic/*/hello.txt
 acceptance/cmd/fs/basic/*/bye.txt
