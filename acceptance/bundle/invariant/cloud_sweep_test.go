@@ -2,9 +2,12 @@ package invariant
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -295,4 +298,36 @@ func TestSweepNamedSweepsBeforeTheCleanupHook(t *testing.T) {
 	sweepNamed(v, plan, "inv1x")
 	require.True(t, hookRan)
 	assert.Equal(t, []string{"set1", "main.feat_inv1x.f", "cleanup hook"}, deleted)
+}
+
+// runsAPI answers the runs list in two pages and records each list's query.
+type runsAPI struct{ queries []url.Values }
+
+func (a *runsAPI) Do(_ context.Context, method, path string, query url.Values, _, out any) error {
+	if method != "GET" || path != "/api/2.2/jobs/runs/list" {
+		return fmt.Errorf("unexpected %s %s", method, path)
+	}
+	a.queries = append(a.queries, maps.Clone(query))
+	page := `{"runs": [{"run_id": 1, "run_name": "test-job-inv1798747200xa"}, {"run_id": 2, "run_name": "other"}], "next_page_token": "p2"}`
+	if query.Get("page_token") == "p2" {
+		page = `{"runs": [{"run_id": 3, "run_name": "test-job-inv1798747200xb"}]}`
+	}
+	return json.Unmarshal([]byte(page), out)
+}
+
+func TestListJobRunsListsSinceTheBatchStarted(t *testing.T) {
+	api := &runsAPI{}
+	found, err := listJobRuns(t.Context(), api, "inv1798747200x")
+	require.NoError(t, err)
+	assert.Equal(t, []SweptObject{{ID: "1", Name: "test-job-inv1798747200xa"}, {ID: "3", Name: "test-job-inv1798747200xb"}}, found)
+	require.Len(t, api.queries, 2)
+	assert.Equal(t, "1798747200000", api.queries[0].Get("start_time_from"))
+
+	// Without a batch's marker, as in the janitor's sweep, it lists the runs Jobs keeps.
+	api = &runsAPI{}
+	_, err = listJobRuns(t.Context(), api, "inv")
+	require.NoError(t, err)
+	from, err := strconv.ParseInt(api.queries[0].Get("start_time_from"), 10, 64)
+	require.NoError(t, err)
+	assert.WithinDuration(t, time.Now().Add(-jobRunsKeptFor), time.UnixMilli(from), time.Minute)
 }

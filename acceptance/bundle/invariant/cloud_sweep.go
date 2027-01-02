@@ -74,6 +74,7 @@ type sweeper struct {
 // uses, a volume before its schema, a schema before its catalog, the bundle's files last.
 var SweepOrder = []string{
 	"zero_ops_agents",
+	"job_runs",
 	"jobs",
 	"pipelines",
 	"apps",
@@ -106,6 +107,8 @@ const BundleFilesType = "bundle_files"
 
 // cloudSweepers holds a sweeper for each type in SweepOrder.
 var cloudSweepers = map[string]sweeper{
+	// A deleted job's runs stay, an active one running (seen on AWS, 2027-01-02).
+	"job_runs":  {list: listJobRuns, remove: removeJobRun},
 	"jobs":      {list: listJobs, remove: postID("/api/2.2/jobs/delete", "job_id", true)},
 	"pipelines": {list: listPipelines, remove: deletePath("/api/2.0/pipelines/")},
 	// An app stays DELETING for minutes, and keeps counting toward the workspace's app limit.
@@ -217,7 +220,6 @@ var CloudSkipped = map[string]string{
 	"internal_immutable_snapshots": "an internal upload of the bundle's files that no config creates",
 	// jobs/delete leaves the job's runs, an active one running, and nothing lists the runs of a
 	// deleted job (AWS, 2026-12). The bundle's destroy deletes the job and leaves the run by design.
-	"job_runs":               "nothing lists a run once its job is deleted, which the destroy does first",
 	"mcp_services":           "no sweeper yet",
 	"model_services":         "no sweeper yet",
 	"postgres_branches":      "no sweeper yet",

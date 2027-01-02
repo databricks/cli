@@ -3,13 +3,16 @@ package invariant
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var ucDefaultSchema = url.Values{"catalog_name": {"main"}, "schema_name": {"default"}}
@@ -51,6 +54,66 @@ func listPaged(listPath, field, nameField, idField string, query url.Values) fun
 }
 
 // listJobs lists every job: the jobs list filters by an exact name only.
+// batchMarkerRe matches a batch's marker, which holds the batch's start in Unix seconds (see
+// INVARIANT_CLOUD_BATCH_ID in acceptance/invariant_cloud_test.go).
+var batchMarkerRe = regexp.MustCompile(`inv([0-9]{10})x`)
+
+// jobRunsKeptFor is how long Jobs keeps a run.
+const jobRunsKeptFor = 60 * 24 * time.Hour
+
+// listJobRuns lists the runs whose run_name, the job's name, contains substr. The runs list has no
+// name filter, and the shared test workspace starts about 900 runs a day (AWS, 2027-01), so it
+// lists the runs started since the batch in substr's marker. A sweep of all batches, the
+// janitor's, lists those Jobs still keeps. Without a job_id the list also has the runs of deleted
+// jobs (AWS, 2027-01-02).
+func listJobRuns(ctx context.Context, api SweepAPI, substr string) ([]SweptObject, error) {
+	from := time.Now().Add(-jobRunsKeptFor)
+	if m := batchMarkerRe.FindStringSubmatch(substr); m != nil {
+		started, err := strconv.ParseInt(m[1], 10, 64)
+		if err != nil {
+			return nil, err
+		}
+		from = time.Unix(started, 0)
+	}
+	var found []SweptObject
+	q := url.Values{"limit": {"25"}, "start_time_from": {strconv.FormatInt(from.UnixMilli(), 10)}}
+	for {
+		var page struct {
+			Runs []struct {
+				RunID   int64  `json:"run_id"`
+				RunName string `json:"run_name"`
+			} `json:"runs"`
+			NextPageToken string `json:"next_page_token"`
+		}
+		if err := api.Do(ctx, "GET", "/api/2.2/jobs/runs/list", q, nil, &page); err != nil {
+			return nil, err
+		}
+		for _, r := range page.Runs {
+			if strings.Contains(r.RunName, substr) {
+				found = append(found, SweptObject{ID: strconv.FormatInt(r.RunID, 10), Name: r.RunName})
+			}
+		}
+		if page.NextPageToken == "" {
+			return found, nil
+		}
+		q.Set("page_token", page.NextPageToken)
+	}
+}
+
+// removeJobRun cancels the run and deletes it. A delete that fails because the run is still
+// ending is repeated by the sweep's next round.
+func removeJobRun(ctx context.Context, api SweepAPI, o SweptObject) error {
+	id, err := strconv.ParseInt(o.ID, 10, 64)
+	if err != nil {
+		return err
+	}
+	cancelErr := api.Do(ctx, "POST", "/api/2.2/jobs/runs/cancel", nil, map[string]any{"run_id": id}, nil)
+	if err := api.Do(ctx, "POST", "/api/2.2/jobs/runs/delete", nil, map[string]any{"run_id": id}, nil); err != nil {
+		return errors.Join(cancelErr, err)
+	}
+	return nil
+}
+
 func listJobs(ctx context.Context, api SweepAPI, substr string) ([]SweptObject, error) {
 	var found []SweptObject
 	q := url.Values{"limit": {"100"}}
