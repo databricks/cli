@@ -9,7 +9,7 @@ import (
 // A list that pages while a deleted app tears down must still return every live app.
 func TestAppsListPagesWhileAnAppTearsDown(t *testing.T) {
 	c := newReplayClient(t, newReplayServer(t))
-	c.call("POST", "/api/2.0/apps", `{"name": "a"}`)
+	c.call("POST", "/api/2.0/apps?no_compute=true", `{"name": "a"}`)
 	c.call("DELETE", "/api/2.0/apps/a", "")
 	c.call("POST", "/api/2.0/apps", `{"name": "b"}`)
 	c.call("POST", "/api/2.0/apps", `{"name": "c"}`)

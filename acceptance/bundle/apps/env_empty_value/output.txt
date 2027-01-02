@@ -56,6 +56,7 @@ Set a non-empty value, or set value_from to reference an app resource. A value t
 ✓ App compute is in STOPPED state
 ✓ Starting the app myapp
 ✓ App is starting...
+✓ App is starting...
 ✓ App is started!
 ✓ Deployment succeeded
 You can access the app at myapp-123.cloud.databricksapps.com
@@ -95,6 +96,7 @@ You can access the app at myapp-123.cloud.databricksapps.com
 ✓ App is in UNAVAILABLE state
 ✓ App compute is in STOPPED state
 ✓ Starting the app config-ref
+✓ App is starting...
 ✓ App is starting...
 ✓ App is started!
 ✓ Deployment succeeded
