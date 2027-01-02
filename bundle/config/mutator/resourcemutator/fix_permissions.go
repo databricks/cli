@@ -363,10 +363,16 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 	})
 
 	// A resource whose permissions a mutator removed since an earlier run is not visited above.
+	// One that is missing altogether keeps its record: the run after Python mutators sees only
+	// the resources they changed.
 	for resourceKey := range b.PermissionDeclarations {
 		parts := strings.SplitN(resourceKey, ".", 3)
-		path := dyn.NewPath(dyn.Key(parts[0]), dyn.Key(parts[1]), dyn.Key(parts[2]), dyn.Key("permissions"))
-		if v, err := dyn.GetByPath(b.Config.Value(), path); err != nil || v.Kind() != dyn.KindSequence {
+		resourcePath := dyn.NewPath(dyn.Key(parts[0]), dyn.Key(parts[1]), dyn.Key(parts[2]))
+		resource, err := dyn.GetByPath(b.Config.Value(), resourcePath)
+		if err != nil || !resource.IsValid() {
+			continue
+		}
+		if permissions := resource.Get("permissions"); permissions.Kind() != dyn.KindSequence {
 			delete(b.PermissionDeclarations, resourceKey)
 		}
 	}

@@ -1,12 +1,16 @@
 package resourcemutator
 
 import (
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -157,4 +161,35 @@ func TestRecordDeclarationsAcrossRuns(t *testing.T) {
 	// A principal that a mutator removed has no record.
 	recordDeclarations(declarations, key, map[string][]bundle.PermissionDeclaration{"user_name:b": {first}})
 	assert.NotContains(t, declarations, key)
+}
+
+func TestFixPermissionsKeepsRecordsOfResourcesItDoesNotSee(t *testing.T) {
+	loc := []diag.Location{{File: "databricks.yml", Line: 1}}
+	entry := func(line int) dyn.Value {
+		return dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), "user_name": dyn.V("a@example.com")}, []diag.Location{{File: "databricks.yml", Line: line}})
+	}
+	job := func(permissions ...dyn.Value) dyn.Value {
+		v := map[string]dyn.Value{"name": dyn.V("job")}
+		if permissions != nil {
+			v["permissions"] = dyn.V(permissions)
+		}
+		return dyn.NewValue(v, loc)
+	}
+	b := &bundle.Bundle{}
+	b.Config.Workspace.CurrentUser = &config.User{User: &iam.User{UserName: "me@example.com"}}
+	setJobs := func(jobs map[string]dyn.Value) {
+		require.NoError(t, b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
+			return dyn.Set(v, "resources", dyn.V(map[string]dyn.Value{"jobs": dyn.V(jobs)}))
+		}))
+	}
+
+	setJobs(map[string]dyn.Value{"a": job(entry(1), entry(2)), "b": job(entry(3), entry(4))})
+	require.Empty(t, bundle.Apply(t.Context(), b, FixPermissions()))
+	require.Len(t, b.PermissionDeclarations, 2)
+
+	// A run that sees only job a, as the one after Python mutators does, keeps job b's record;
+	// job a lost its permissions, so its record goes.
+	setJobs(map[string]dyn.Value{"a": job()})
+	require.Empty(t, bundle.Apply(t.Context(), b, FixPermissions()))
+	assert.Equal(t, []string{"resources.jobs.b"}, slices.Collect(maps.Keys(b.PermissionDeclarations)))
 }
