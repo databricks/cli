@@ -26,6 +26,19 @@
 }
 {
   "method": "POST",
+  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main/databases",
+  "q": {
+    "database_id": "my-database"
+  },
+  "body": {
+    "spec": {
+      "postgres_database": "initial_db_name",
+      "role": "[OWNER_ID]"
+    }
+  }
+}
+{
+  "method": "POST",
   "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles",
   "q": {
     "role_id": "app-owner"
@@ -38,14 +51,13 @@
 }
 {
   "method": "POST",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main/databases",
+  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles",
   "q": {
-    "database_id": "my-database"
+    "role_id": "app-owner-b"
   },
   "body": {
     "spec": {
-      "postgres_database": "initial_db_name",
-      "role": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/app-owner"
+      "postgres_role": "app_owner_b"
     }
   }
 }

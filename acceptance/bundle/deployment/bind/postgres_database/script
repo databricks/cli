@@ -1,14 +1,61 @@
-$CLI postgres create-project test-project --json @project.json > LOG.project
-$CLI postgres create-branch projects/test-project main --ttl 3600s --json @branch.json > LOG.branch
-add_repl.py "$(jq -r .uid LOG.project)" PROJECT_UID
-add_repl.py "$(jq -r .uid LOG.branch)" BRANCH_UID
+envsubst < databricks.yml.tmpl > databricks.yml
+database_name="projects/test-pg-proj-${UNIQUE_NAME}/branches/main/databases/test-database"
+bound=1
+cleanup() {
+    local bind_status=0
+    if [ "$bound" = 0 ]; then
+        $CLI bundle deployment bind database1 "$database_name" --auto-approve > LOG.cleanup.bind 2>&1 || bind_status=$?
+    fi
+    trace $CLI bundle destroy --auto-approve || return $?
+    return "$bind_status"
+}
+trap cleanup EXIT
 
-DATABASE_NAME="projects/test-project/branches/main/databases/test-database"
-trace $CLI bundle deployment bind database1 "${DATABASE_NAME}" --auto-approve
+title "Deploy and bind the database"
+trace $CLI bundle deploy
+MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/projects/test-pg-proj-${UNIQUE_NAME}/branches/main" > LOG.branch.json
+branch_uid="$(jq -er '.uid | select(type == "string" and length > 0)' LOG.branch.json)"
+add_repl "$branch_uid" BRANCH_UID
+MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$database_name" > LOG.before.json
+jq -e --arg name "$database_name" '.name == $name and (.create_time | type == "string" and length > 0)' LOG.before.json > /dev/null
+trace $CLI bundle deployment unbind database1
+bound=0
+trace $CLI bundle summary | sed 's/[[:space:]]*$//'
+: > "$OUT_REQUESTS"
+trace $CLI bundle deployment bind database1 "$database_name" --auto-approve
+bound=1
+print_requests.py //api/2.0/postgres/ > LOG.writes.bind.json
+jq -se 'length == 0' LOG.writes.bind.json > /dev/null
 trace $CLI bundle summary
-
 export BROWSER=echo_browser.py
 trace $CLI bundle open database1 | tee LOG.open
+: > "$OUT_REQUESTS"
+trace $CLI bundle deploy
+print_requests.py //api/2.0/postgres/ > LOG.writes.noop.json
+jq -se 'length == 0' LOG.writes.noop.json > /dev/null
 
-trace $CLI bundle deployment unbind database1
-trace $CLI bundle summary
+title "Update the bound database owner"
+owner_b="$(read_id.py owner_b)"
+test -n "$owner_b"
+update_file.py databricks.yml 'role: ${resources.postgres_roles.owner.id}' 'role: ${resources.postgres_roles.owner_b.id}'
+$CLI bundle plan -o json | plan_filter.py resources.postgres_databases.database1 > LOG.plan.json
+jq -e '.action == "update"' LOG.plan.json > /dev/null
+: > "$OUT_REQUESTS"
+trace $CLI bundle deploy
+print_requests.py //api/2.0/postgres/ > LOG.writes.update.json
+MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$database_name" --arg owner "$owner_b" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.role" and .[0].body.spec.role == $owner and .[0].body.spec.postgres_database == "app_db"' LOG.writes.update.json > /dev/null
+retry --expect-exit-code 0 "$BASH" -c '
+  name=$1; owner=$2; shift 2
+  MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+    jq -e --arg owner "$owner" '\''.spec.role == $owner and .status.role == $owner and .spec.postgres_database == "app_db" and .status.postgres_database == "app_db"'\'' LOG.state.json > /dev/null
+' _ "$database_name" "$owner_b" $CLI
+jq -e --slurpfile b LOG.before.json '.name == $b[0].name and .create_time == $b[0].create_time' LOG.state.json > /dev/null
+$CLI bundle plan -o json | plan_filter.py resources.postgres_databases.database1 > LOG.plan.after.json
+jq -e '.action == "skip"' LOG.plan.after.json > /dev/null
+jq '{spec: {role: .spec.role, postgres_database: .spec.postgres_database}, status: {role: .status.role, postgres_database: .status.postgres_database}}' LOG.state.json > out.state.update.json
+jq -s 'map({method, path, q, body: {spec: {role: .body.spec.role, postgres_database: .body.spec.postgres_database}}})' LOG.writes.update.json > out.requests.update.json
+cp LOG.plan.after.json out.plan.after_update.json
+trace $CLI bundle destroy --auto-approve
+trap - EXIT
+MSYS_NO_PATHCONV=1 musterr $CLI api get "/api/2.0/postgres/$database_name" > LOG.cleanup.txt 2>&1
+contains.py "not found" < LOG.cleanup.txt > LOG.cleanup.checked.txt

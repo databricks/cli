@@ -1,0 +1,10 @@
+{
+  "spec": {
+    "role": "[OWNER_B_ID]",
+    "postgres_database": "app_db"
+  },
+  "status": {
+    "role": "[OWNER_B_ID]",
+    "postgres_database": "app_db"
+  }
+}

@@ -1,15 +1,35 @@
 envsubst < databricks.yml.tmpl > databricks.yml
+project_name="projects/test-pg-proj-${UNIQUE_NAME}"
+branch_name="${project_name}/branches/dev-branch"
 
 cleanup() {
-   trace $CLI bundle destroy --auto-approve
+   local cleanup_status=0
+   if MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$branch_name" > LOG.cleanup.branch.json 2> LOG.cleanup.get.txt; then
+       if ! jq -e '.status.is_protected | type == "boolean"' LOG.cleanup.branch.json > /dev/null; then
+           cleanup_status=1
+       elif jq -e '.status.is_protected' LOG.cleanup.branch.json > /dev/null; then
+           if MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/postgres/$branch_name?update_mask=spec.is_protected" --json @requests/unprotect.json > LOG.cleanup.unprotect.json 2>&1; then
+               retry --expect-exit-code 0 "$BASH" -c '
+                 name=$1; shift
+                 MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.cleanup.branch.json &&
+                   jq -e '\''.status.is_protected == false'\'' LOG.cleanup.branch.json > /dev/null
+               ' _ "$branch_name" $CLI || cleanup_status=$?
+           else
+               cleanup_status=$?
+           fi
+       fi
+   elif ! contains.py "not found" < LOG.cleanup.get.txt > LOG.cleanup.absent.txt; then
+       cleanup_status=1
+   fi
+   trace $CLI bundle destroy --auto-approve || cleanup_status=$?
    rm -f "$OUT_REQUESTS"
+   return "$cleanup_status"
 }
 trap cleanup EXIT
 
 print_requests() {
     local name=$1
-    trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.${name}.json
-    rm -f "$OUT_REQUESTS"
+    trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.${name}.json
 }
 
 title "Initial deployment"
@@ -21,10 +41,11 @@ trace $CLI bundle deploy
 
 print_requests create
 
-project_name="projects/test-pg-proj-${UNIQUE_NAME}"
-branch_name="${project_name}/branches/dev-branch"
 branch_id_1=`read_id.py dev_branch`
 trace retry $CLI postgres get-branch "${branch_name}" | branch_fields
+MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$branch_name" > LOG.before.json
+jq -e --arg name "$branch_name" --arg source "$project_name/branches/production" '.name == $name and (.uid | type == "string" and length > 0) and .status.source_branch == $source and (.status.source_branch_lsn | type == "string" and length > 0) and (.status.source_branch_time | type == "string" and length > 0)' LOG.before.json > /dev/null
+python3 -c 'import json, sys; from datetime import datetime; t = datetime.fromisoformat(json.load(open(sys.argv[1]))["status"]["source_branch_time"].replace("Z", "+00:00")); assert t.tzinfo is not None and t.utcoffset() is not None' LOG.before.json
 
 title "Verify no_change (no changes)"
 trace $CLI bundle plan
@@ -56,5 +77,47 @@ rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
 
 print_requests restore
+MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$branch_name" 'map(select(.method != "GET")) | length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.is_protected" and (.[0].body.spec | has("is_protected")) and .[0].body.spec.is_protected == false' out.requests.restore.json > /dev/null
 
 trace retry $CLI postgres get-branch "${branch_name}" | branch_fields
+retry --expect-exit-code 0 "$BASH" -c '
+  name=$1; shift
+  MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+    jq -e '\''(.spec | has("is_protected")) and .spec.is_protected == false and .status.is_protected == false and .spec.no_expiry == true'\'' LOG.state.json > /dev/null
+' _ "$branch_name" $CLI
+jq -e --slurpfile b LOG.before.json '.name == $b[0].name and .uid == $b[0].uid and .status.source_branch == $b[0].status.source_branch and .status.source_branch_lsn == $b[0].status.source_branch_lsn and .status.source_branch_time == $b[0].status.source_branch_time' LOG.state.json > /dev/null
+$CLI bundle plan -o json | plan_filter.py resources.postgres_branches.dev_branch > LOG.plan.after.json
+jq -e '.action == "skip"' LOG.plan.after.json > /dev/null
+
+title "Repair external protection change"
+: > "$OUT_REQUESTS"
+MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/postgres/$branch_name?update_mask=spec.is_protected" --json @requests/external.json > LOG.operation.json
+print_requests.py //api/2.0/postgres/ > LOG.writes.external.json
+MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$branch_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.is_protected" and .[0].body.spec.is_protected == true' LOG.writes.external.json > /dev/null
+retry --expect-exit-code 0 "$BASH" -c '
+  name=$1; shift
+  MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+    jq -e '\''.spec.is_protected == true and .status.is_protected == true'\'' LOG.state.json > /dev/null
+' _ "$branch_name" $CLI
+$CLI bundle plan -o json | plan_filter.py resources.postgres_branches.dev_branch > LOG.plan.json
+jq -e '.action == "update"' LOG.plan.json > /dev/null
+: > "$OUT_REQUESTS"
+trace $CLI bundle deploy
+print_requests.py //api/2.0/postgres/ > LOG.writes.repair.json
+MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$branch_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.is_protected" and (.[0].body.spec | has("is_protected")) and .[0].body.spec.is_protected == false' LOG.writes.repair.json > /dev/null
+retry --expect-exit-code 0 "$BASH" -c '
+  name=$1; shift
+  MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+    jq -e '\''(.spec | has("is_protected")) and .spec.is_protected == false and .status.is_protected == false and .spec.no_expiry == true'\'' LOG.state.json > /dev/null
+' _ "$branch_name" $CLI
+jq -e --slurpfile b LOG.before.json '.name == $b[0].name and .uid == $b[0].uid and .status.source_branch == $b[0].status.source_branch and .status.source_branch_lsn == $b[0].status.source_branch_lsn and .status.source_branch_time == $b[0].status.source_branch_time' LOG.state.json > /dev/null
+$CLI bundle plan -o json | plan_filter.py resources.postgres_branches.dev_branch > LOG.plan.after.json
+jq -e '.action == "skip"' LOG.plan.after.json > /dev/null
+jq '{spec: {is_protected: .spec.is_protected, no_expiry: .spec.no_expiry}, status: {is_protected: .status.is_protected}}' LOG.state.json > out.state.repair.json
+jq -s 'map({method, path, q, present: (.body.spec | has("is_protected")), value: .body.spec.is_protected})' LOG.writes.external.json > out.requests.external.json
+jq -s 'map({method, path, q, present: (.body.spec | has("is_protected")), value: .body.spec.is_protected})' LOG.writes.repair.json > out.requests.repair.json
+cp LOG.plan.after.json out.plan.after_repair.json
+trace $CLI bundle destroy --auto-approve
+trap - EXIT
+MSYS_NO_PATHCONV=1 musterr $CLI api get "/api/2.0/postgres/$branch_name" > LOG.cleanup.txt 2>&1
+contains.py "not found" < LOG.cleanup.txt > LOG.cleanup.checked.txt

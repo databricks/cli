@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
@@ -185,6 +186,74 @@ func TestPostgresBranchNotFoundWhenProjectNotExists(t *testing.T) {
 	createBranchResp.Body.Close()
 }
 
+func TestPostgresBranchWildcardExistingFields(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	project := server.URL + "/api/2.0/postgres/projects/test-project"
+	code, _ := doRequest(t, http.MethodPost, server.URL+"/api/2.0/postgres/projects?project_id=test-project", `{}`)
+	require.Equal(t, 200, code)
+	code, _ = doRequest(t, http.MethodPost, project+"/branches?branch_id=timed", `{}`)
+	require.Equal(t, 200, code)
+	code, body := doRequest(t, http.MethodPatch, project+"/branches/timed?update_mask=*", `{"spec":{"is_protected":false,"no_expiry":true}}`)
+	require.Equal(t, 200, code, body)
+	var operation postgres.Operation
+	require.NoError(t, json.Unmarshal([]byte(body), &operation))
+	assert.True(t, operation.Done)
+}
+
+func TestPostgresBranchMaskedSourceTime(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	project := server.URL + "/api/2.0/postgres/projects/test-project"
+	code, _ := doRequest(t, http.MethodPost, server.URL+"/api/2.0/postgres/projects?project_id=test-project", `{}`)
+	require.Equal(t, 200, code)
+	requested := "2000-01-01T00:00:00Z"
+	code, _ = doRequest(t, http.MethodPost, project+"/branches?branch_id=timed", `{"spec":{"source_branch":"projects/test-project/branches/production","source_branch_time":"`+requested+`","ttl":"604800s"}}`)
+	require.Equal(t, 200, code)
+	path := project + "/branches/timed"
+	code, body := doRequest(t, http.MethodGet, path, "")
+	require.Equal(t, 200, code)
+	var before map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &before))
+	status := before["status"].(map[string]any)
+	require.NotEmpty(t, before["uid"])
+	require.NotEmpty(t, status["source_branch"])
+	require.NotEmpty(t, status["source_branch_lsn"])
+	require.NotEmpty(t, status["source_branch_time"])
+	requestedTime, err := time.Parse(time.RFC3339Nano, requested)
+	require.NoError(t, err)
+	effectiveTime, err := time.Parse(time.RFC3339Nano, status["source_branch_time"].(string))
+	require.NoError(t, err)
+	require.False(t, requestedTime.Equal(effectiveTime))
+	code, body = doRequest(t, http.MethodPatch, path+"?update_mask=spec.expiration", `{"spec":{"source_branch":"projects/test-project/branches/production","source_branch_time":"`+requested+`","no_expiry":true}}`)
+	require.Equal(t, 200, code)
+	var operation map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &operation))
+	assert.Equal(t, true, operation["done"])
+	code, body = doRequest(t, http.MethodGet, path, "")
+	require.Equal(t, 200, code)
+	var after map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &after))
+	assert.Equal(t, before["uid"], after["uid"])
+	for _, field := range []string{"source_branch", "source_branch_lsn", "source_branch_time"} {
+		assert.Equal(t, status[field], after["status"].(map[string]any)[field])
+	}
+	assert.Equal(t, true, after["spec"].(map[string]any)["no_expiry"])
+	code, body = doRequest(t, http.MethodPatch, path+"?update_mask=spec.source_branch_time", `{"spec":{"source_branch_time":"`+requested+`"}}`)
+	assert.Equal(t, 400, code)
+	var failure map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &failure))
+	assert.Equal(t, "BAD_REQUEST", failure["error_code"])
+	assert.Equal(t, "Field 'spec.source_branch_time' is immutable and cannot be changed.", failure["message"])
+	code, body = doRequest(t, http.MethodGet, path, "")
+	require.Equal(t, 200, code)
+	var unchanged map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &unchanged))
+	assert.Equal(t, after["spec"], unchanged["spec"])
+	assert.Equal(t, after["status"], unchanged["status"])
+	assert.Equal(t, after["uid"], unchanged["uid"])
+}
+
 func TestPostgresEndpointCRUD(t *testing.T) {
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
@@ -249,6 +318,146 @@ func TestPostgresEndpointCRUD(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 200, deleteEpResp.StatusCode)
 	deleteEpResp.Body.Close()
+}
+
+func TestPostgresSuspensionStatus(t *testing.T) {
+	for _, kind := range []string{"project", "endpoint"} {
+		for _, tc := range []struct {
+			name      string
+			initial   string
+			mask      string
+			update    string
+			wantField string
+			wantValue any
+		}{
+			{
+				name:    "create no suspension",
+				initial: `"no_suspension":true`,
+			},
+			{
+				name:    "disable suspension",
+				initial: `"suspend_timeout_duration":"300s"`,
+				mask:    "suspension",
+				update:  `"no_suspension":true`,
+			},
+			{
+				name:      "enable suspension",
+				initial:   `"no_suspension":true`,
+				mask:      "suspension",
+				update:    `"suspend_timeout_duration":"300s"`,
+				wantField: "suspend_timeout_duration",
+				wantValue: "300s",
+			},
+			{
+				name:      "ignore unselected suspension",
+				initial:   `"suspend_timeout_duration":"300s"`,
+				mask:      "unrelated",
+				update:    `"no_suspension":true`,
+				wantField: "suspend_timeout_duration",
+				wantValue: "300s",
+			},
+			{
+				name:    "enclosing settings mask",
+				initial: `"suspend_timeout_duration":"300s"`,
+				mask:    "parent",
+				update:  `"no_suspension":true`,
+			},
+			{
+				name:      "unmasked timeout",
+				initial:   `"suspend_timeout_duration":"300s"`,
+				mask:      "unmasked",
+				update:    `"suspend_timeout_duration":"600s"`,
+				wantField: "suspend_timeout_duration",
+				wantValue: "600s",
+			},
+			{
+				name:    "unmasked no suspension",
+				initial: `"suspend_timeout_duration":"300s"`,
+				mask:    "unmasked",
+				update:  `"no_suspension":true`,
+			},
+		} {
+			if kind == "endpoint" && tc.mask == "parent" {
+				continue
+			}
+			t.Run(kind+"/"+tc.name, func(t *testing.T) {
+				server := testserver.New(t)
+				testserver.AddDefaultHandlers(server)
+				project := server.URL + "/api/2.0/postgres/projects/test-project"
+				settings := `"autoscaling_limit_min_cu":0.5,"autoscaling_limit_max_cu":8,"pg_settings":{"statement_timeout":"8000"},`
+				projectSpec := `{"spec":{"display_name":"test","default_endpoint_settings":{` + settings + tc.initial + `}}}`
+				if kind == "endpoint" {
+					projectSpec = `{"spec":{"display_name":"test"}}`
+				}
+				code, response := doRequest(t, http.MethodPost, server.URL+"/api/2.0/postgres/projects?project_id=test-project", projectSpec)
+				require.Equal(t, http.StatusOK, code, response)
+				path := project
+				if kind == "endpoint" {
+					code, response = doRequest(t, http.MethodPost, project+"/branches?branch_id=main", `{}`)
+					require.Equal(t, http.StatusOK, code, response)
+					path += "/branches/main/endpoints/test-endpoint"
+					endpointSpec := `{"spec":{"endpoint_type":"ENDPOINT_TYPE_READ_ONLY","autoscaling_limit_min_cu":0.5,"autoscaling_limit_max_cu":8,"settings":{"pg_settings":{"statement_timeout":"8000"}},` + tc.initial + `}}`
+					code, response = doRequest(t, http.MethodPost, project+"/branches/main/endpoints?endpoint_id=test-endpoint", endpointSpec)
+					require.Equal(t, http.StatusOK, code, response)
+				}
+				if tc.mask != "" {
+					mask := "spec.suspension"
+					body := `{"spec":{` + tc.update + `}}`
+					if kind == "project" {
+						mask = "spec.default_endpoint_settings.suspension"
+						body = `{"spec":{"display_name":"updated","default_endpoint_settings":{` + settings + tc.update + `}}}`
+						if tc.mask == "parent" {
+							mask = "spec.default_endpoint_settings"
+						}
+						if tc.mask == "unrelated" {
+							mask = "spec.display_name"
+						}
+					} else if tc.mask == "unrelated" {
+						mask = "spec.disabled"
+						body = `{"spec":{"disabled":false,` + tc.update + `}}`
+					}
+					if tc.mask == "unmasked" {
+						mask = ""
+						if kind == "endpoint" {
+							body = `{"spec":{"endpoint_type":"ENDPOINT_TYPE_READ_ONLY","autoscaling_limit_min_cu":0.5,"autoscaling_limit_max_cu":8,"settings":{"pg_settings":{"statement_timeout":"8000"}},` + tc.update + `}}`
+						}
+					}
+					code, response = doRequest(t, http.MethodPatch, path+"?update_mask="+mask, body)
+					require.Equal(t, http.StatusOK, code, response)
+				}
+				code, response = doRequest(t, http.MethodGet, path, "")
+				require.Equal(t, http.StatusOK, code, response)
+				var value map[string]any
+				require.NoError(t, json.Unmarshal([]byte(response), &value))
+				spec := value["spec"].(map[string]any)
+				status := value["status"].(map[string]any)
+				if kind == "project" {
+					spec = spec["default_endpoint_settings"].(map[string]any)
+					status = status["default_endpoint_settings"].(map[string]any)
+				}
+				if tc.wantField == "" {
+					assert.NotContains(t, status, "suspend_timeout_duration")
+					assert.Equal(t, true, spec["no_suspension"])
+					assert.NotContains(t, spec, "suspend_timeout_duration")
+				} else {
+					assert.Equal(t, tc.wantValue, status[tc.wantField])
+					assert.Equal(t, tc.wantValue, spec["suspend_timeout_duration"])
+					assert.NotContains(t, spec, "no_suspension")
+				}
+				assert.NotContains(t, status, "no_suspension")
+				assert.InDelta(t, 0.5, status["autoscaling_limit_min_cu"], 0.000001)
+				assert.InDelta(t, 8, status["autoscaling_limit_max_cu"], 0.000001)
+				assert.InDelta(t, 0.5, spec["autoscaling_limit_min_cu"], 0.000001)
+				assert.InDelta(t, 8, spec["autoscaling_limit_max_cu"], 0.000001)
+				if kind == "endpoint" {
+					status = status["settings"].(map[string]any)
+					spec = spec["settings"].(map[string]any)
+				}
+				assert.Equal(t, map[string]any{"statement_timeout": "8000"}, spec["pg_settings"])
+				assert.Equal(t, map[string]any{"statement_timeout": "8000"}, status["pg_settings"])
+			})
+		}
+	}
 }
 
 func TestPostgresDatabaseCRUD(t *testing.T) {

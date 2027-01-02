@@ -1,0 +1,11 @@
+[
+  {
+    "method": "PATCH",
+    "path": "/api/2.0/postgres/[DEV_BRANCH_ID]",
+    "q": {
+      "update_mask": "spec.is_protected"
+    },
+    "present": true,
+    "value": false
+  }
+]

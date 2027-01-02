@@ -8,7 +8,13 @@
     "spec": {
       "autoscaling_limit_max_cu": 8,
       "autoscaling_limit_min_cu": 0.5,
+      "disabled": false,
       "endpoint_type": "ENDPOINT_TYPE_READ_ONLY",
+      "settings": {
+        "pg_settings": {
+          "statement_timeout": "8000"
+        }
+      },
       "suspend_timeout_duration": "600s"
     }
   }

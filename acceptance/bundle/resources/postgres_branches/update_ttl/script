@@ -17,13 +17,63 @@ rm -f "$OUT_REQUESTS"
 title "Change ttl and re-deploy"
 trace update_file.py databricks.yml "ttl: 604800s" "ttl: 259200s"
 
-# Only terraform applies it: ttl is a member of the
-# expiration oneof, and the direct engine masks it under its own name.
-#
-# There is no read-back assertion: the API derives expire_time from
-# creation_time + ttl and never echoes ttl, which the testserver does not model.
-# The update_mask each engine sends is what this test is about.
 trace $CLI bundle plan
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
 trace print_requests.py --del-body project_id,branch_id --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json
+
+name="projects/test-pg-proj-${UNIQUE_NAME}/branches/dev-branch"
+source="projects/test-pg-proj-${UNIQUE_NAME}/branches/production"
+MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$name" > LOG.expiration.before.json
+python3 - "$name" "$source" LOG.expiration.before.json <<'PY'
+import json
+import re
+import sys
+from datetime import datetime
+from pathlib import Path
+
+name, source, baseline = sys.argv[1:]
+assert name and source
+obj = json.loads(Path(baseline).read_text())
+status = obj["status"]
+assert obj["name"] == name
+assert isinstance(obj.get("uid"), str) and obj["uid"]
+assert status["source_branch"] == source
+lsn = status.get("source_branch_lsn")
+assert isinstance(lsn, str) and re.fullmatch(r"[0-9A-Fa-f]+/[0-9A-Fa-f]+", lsn)
+stamp = status.get("source_branch_time")
+assert isinstance(stamp, str) and re.fullmatch(
+    r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)", stamp
+)
+parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+assert parsed.tzinfo is not None and parsed.utcoffset() is not None
+assert status["current_state"] == "READY"
+PY
+expiration_update() {
+    local phase=$1 arm=$2
+    $CLI bundle plan -o json | plan_filter.py resources.postgres_branches.dev_branch > LOG.plan.json
+    jq -e '.action == "update"' LOG.plan.json > /dev/null
+    : > "$OUT_REQUESTS"
+    trace $CLI bundle deploy
+    print_requests.py //api/2.0/postgres/ > "LOG.writes.$phase.json"
+    MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$name" --arg arm "$arm" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.expiration" and (.[0].body.spec | if $arm == "no_expiry" then has("no_expiry") and .no_expiry == true and (has("ttl") | not) and (has("expire_time") | not) else has("ttl") and .ttl == "259200s" and (has("no_expiry") | not) and (has("expire_time") | not) end)' "LOG.writes.$phase.json" > /dev/null
+    retry --expect-exit-code 0 "$BASH" -c '
+      name=$1; arm=$2; shift 2
+      MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+        jq -e --slurpfile b LOG.expiration.before.json --arg arm "$arm" '\''$b[0] as $e | .name == $e.name and .status.current_state == "READY" and .uid == $e.uid and .status.source_branch == $e.status.source_branch and .status.source_branch_lsn == $e.status.source_branch_lsn and .status.source_branch_time == $e.status.source_branch_time and (if $arm == "no_expiry" then (.spec | has("no_expiry")) and .spec.no_expiry == true and (.spec | has("ttl") | not) and (.spec | has("expire_time") | not) and .status.expire_time == null else true end)'\'' LOG.state.json > /dev/null
+    ' _ "$name" "$arm" $CLI
+    $CLI bundle plan -o json | plan_filter.py resources.postgres_branches.dev_branch > LOG.plan.after.json
+    jq -e '.action == "skip"' LOG.plan.after.json > /dev/null
+    jq -s 'map({method, path, q, spec: (.body.spec | {ttl, no_expiry, expire_time}), presence: (.body.spec | {ttl: has("ttl"), no_expiry: has("no_expiry"), expire_time: has("expire_time")})})' "LOG.writes.$phase.json" > "out.requests.$phase.json"
+}
+
+title "Switch expiration to no expiry and back"
+update_file.py databricks.yml 'ttl: 259200s' 'no_expiry: true'
+expiration_update no_expiry no_expiry
+update_file.py databricks.yml 'no_expiry: true' 'ttl: 259200s'
+expiration_update ttl ttl
+cp LOG.plan.after.json out.plan.after_ttl.json
+trace $CLI bundle destroy --auto-approve
+trap - EXIT
+MSYS_NO_PATHCONV=1 musterr $CLI api get "/api/2.0/postgres/$name" > LOG.cleanup.txt 2>&1
+contains.py "not found" < LOG.cleanup.txt > LOG.cleanup.checked.txt

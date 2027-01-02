@@ -1,34 +1,114 @@
 
->>> [CLI] bundle deployment bind database1 "projects/test-project/branches/main/databases/test-database" --auto-approve
-Successfully bound postgres_database with an id 'projects/test-project/branches/main/databases/test-database'
-Run 'bundle deploy' to deploy changes to your workspace
+=== Deploy and bind the database
 
->>> [CLI] bundle summary
-Name: test-bundle
-Target: default
-Workspace:
-  User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
-Resources:
-  Postgres databases:
-    database1:
-      Name: projects/test-project/branches/main/databases/test-database
-      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases?w=[WORKSPACE_ID]
-
->>> [CLI] bundle open database1 | tee LOG.open
-Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases?w=[WORKSPACE_ID]
-[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases?w=[WORKSPACE_ID]
+>>> [CLI] bundle deploy
+Bundle "bind-postgres-database-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/bind-postgres-database-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/bind-postgres-database-[UNIQUE_NAME]/default/files...
+Created postgres_branches.main
+Created postgres_databases.database1
+Created postgres_projects.my_project
+Created postgres_roles.owner
+Created postgres_roles.owner_b
+Files: 0 uploaded, 0 deleted
+Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle deployment unbind database1
 
->>> [CLI] bundle summary
-Name: test-bundle
+>>> [CLI] bundle summary | sed 's/[[:space:]]*$//'
+Name: bind-postgres-database-[UNIQUE_NAME]
 Target: default
 Workspace:
   User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+  Path: /Workspace/Users/[USERNAME]/.bundle/bind-postgres-database-[UNIQUE_NAME]/default
 Resources:
+  Postgres branches:
+    main:
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]
   Postgres databases:
     database1:
-      Name: 
+      Name:
       URL:  (not deployed)
+  Postgres projects:
+    my_project:
+      Name: Test Project for Database Bind
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]
+  Postgres roles:
+    owner:
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/app-owner
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/roles-and-databases
+    owner_b:
+      Name: [OWNER_B_ID]
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/roles-and-databases
+
+>>> [CLI] bundle deployment bind database1 "projects/test-pg-proj-[UNIQUE_NAME]/branches/main/databases/test-database" --auto-approve
+Successfully bound postgres_database with an id 'projects/test-pg-proj-[UNIQUE_NAME]/branches/main/databases/test-database'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle summary
+Name: bind-postgres-database-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/bind-postgres-database-[UNIQUE_NAME]/default
+Resources:
+  Postgres branches:
+    main:
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]
+  Postgres databases:
+    database1:
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/databases/test-database
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/roles-and-databases
+  Postgres projects:
+    my_project:
+      Name: Test Project for Database Bind
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]
+  Postgres roles:
+    owner:
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/app-owner
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/roles-and-databases
+    owner_b:
+      Name: [OWNER_B_ID]
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/roles-and-databases
+
+>>> [CLI] bundle open database1 | tee LOG.open
+Opening browser at [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/roles-and-databases
+[DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/roles-and-databases
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/bind-postgres-database-[UNIQUE_NAME]/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 5 unchanged
+
+=== Update the bound database owner
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/bind-postgres-database-[UNIQUE_NAME]/default/files...
+Updated postgres_databases.database1
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 4 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.postgres_branches.main
+  delete resources.postgres_databases.database1
+  delete resources.postgres_projects.my_project
+  delete resources.postgres_roles.owner
+  delete resources.postgres_roles.owner_b
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase branches.
+All data stored in them will be permanently lost:
+  delete resources.postgres_branches.main
+
+This action will result in the deletion of the following Lakebase databases.
+All data stored in them will be permanently lost:
+  delete resources.postgres_databases.database1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/bind-postgres-database-[UNIQUE_NAME]/default
+
+Destroy: 5 deleted

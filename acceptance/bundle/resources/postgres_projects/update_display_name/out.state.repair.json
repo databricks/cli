@@ -1,0 +1,23 @@
+{
+  "name": "[MY_PROJECT_ID]",
+  "uid": "[UUID]",
+  "spec": {
+    "display_name": "Original Name",
+    "history_retention_duration": "604800s",
+    "default_endpoint_settings": {
+      "autoscaling_limit_min_cu": 0.5,
+      "autoscaling_limit_max_cu": 4,
+      "suspend_timeout_duration": "300s"
+    }
+  },
+  "status": {
+    "display_name": "Original Name",
+    "history_retention_duration": "604800s",
+    "pg_version": 16,
+    "default_endpoint_settings": {
+      "autoscaling_limit_min_cu": 0.5,
+      "autoscaling_limit_max_cu": 4,
+      "suspend_timeout_duration": "300s"
+    }
+  }
+}

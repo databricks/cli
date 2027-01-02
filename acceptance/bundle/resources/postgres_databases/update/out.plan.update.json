@@ -15,7 +15,7 @@
       "database_id": "my-database",
       "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main",
       "postgres_database": "renamed_db_name",
-      "role": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/app-owner"
+      "role": "[OWNER_ID]"
     }
   },
   "changes": {

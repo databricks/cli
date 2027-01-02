@@ -1,0 +1,48 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+readonly_name="projects/test-pg-proj-${UNIQUE_NAME}/branches/main/endpoints/test-readonly"
+readwrite_name="projects/test-pg-proj-${UNIQUE_NAME}/branches/main/endpoints/primary"
+unbound_key=""
+cleanup() {
+    local bind_status=0
+    if [ -n "$unbound_key" ]; then
+        $CLI bundle deployment bind "$unbound_key" "$unbound_name" --auto-approve > LOG.cleanup.bind 2>&1 || bind_status=$?
+    fi
+    trace $CLI bundle destroy --auto-approve || return $?
+    return "$bind_status"
+}
+trap cleanup EXIT
+
+title "Deploy endpoints"
+trace $CLI bundle deploy
+for key in readonly_endpoint readwrite_endpoint; do
+    if [ "$key" = readonly_endpoint ]; then
+        name="$readonly_name"; type=ENDPOINT_TYPE_READ_ONLY
+    else
+        name="$readwrite_name"; type=ENDPOINT_TYPE_READ_WRITE
+    fi
+    MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$name" > "LOG.before.$key.json"
+    jq -e --arg name "$name" --arg type "$type" '.name == $name and (.uid | type == "string" and length > 0) and .spec.endpoint_type == $type and .status.endpoint_type == $type' "LOG.before.$key.json" > /dev/null
+    title "Bind $key with its matching type"
+    trace $CLI bundle deployment unbind "$key"
+    unbound_key="$key"; unbound_name="$name"
+    : > "$OUT_REQUESTS"
+    trace $CLI bundle deployment bind "$key" "$name" --auto-approve
+    unbound_key=""
+    print_requests.py //api/2.0/postgres/ > "LOG.writes.bind.$key.json"
+    jq -se 'length == 0' "LOG.writes.bind.$key.json" > /dev/null
+    : > "$OUT_REQUESTS"
+    trace $CLI bundle deploy
+    print_requests.py //api/2.0/postgres/ > "LOG.writes.noop.$key.json"
+    jq -se 'length == 0' "LOG.writes.noop.$key.json" > /dev/null
+    MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$name" > LOG.state.json
+    jq -e --arg type "$type" --slurpfile b "LOG.before.$key.json" '.name == $b[0].name and .uid == $b[0].uid and .spec.endpoint_type == $type and .status.endpoint_type == $type' LOG.state.json > /dev/null
+    $CLI bundle plan -o json | plan_filter.py "resources.postgres_endpoints.$key" > "LOG.plan.$key.json"
+    jq -e '.action == "skip"' "LOG.plan.$key.json" > /dev/null
+    cp "LOG.plan.$key.json" "out.plan.$key.json"
+done
+trace $CLI bundle destroy --auto-approve
+trap - EXIT
+for name in "$readonly_name" "$readwrite_name"; do
+    MSYS_NO_PATHCONV=1 musterr $CLI api get "/api/2.0/postgres/$name" > LOG.cleanup.txt 2>&1
+    contains.py "not found" < LOG.cleanup.txt > LOG.cleanup.checked.txt
+done

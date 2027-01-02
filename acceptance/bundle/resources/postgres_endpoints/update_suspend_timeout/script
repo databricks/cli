@@ -1,7 +1,6 @@
 # suspend_timeout_duration and no_suspension are two sides of one oneof, and the API
 # accepts them in update_mask only under the group name spec.suspension. out.requests.*.json
-# shows both engines applying the change: direct masks the group, the Terraform provider
-# masks the whole spec.
+# checks the group mask.
 
 envsubst < databricks.yml.tmpl > databricks.yml
 
@@ -23,13 +22,57 @@ trace update_file.py databricks.yml "suspend_timeout_duration: 300s" "suspend_ti
 
 title "Plan and deploy"
 
-# Both engines apply the change; only the mask they send differs, so out.requests
-# is the one per-engine file left.
 trace $CLI bundle plan
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
 
-# The update_mask each engine sends is the whole point of this test.
 trace print_requests.py --del-body project_id,branch_id,endpoint_id --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json
 
 trace retry $CLI postgres get-endpoint "${endpoint_name}" | endpoint_fields
+
+MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$endpoint_name" > LOG.before.json
+jq -e --arg name "$endpoint_name" '.name == $name and (.uid | type == "string" and length > 0) and .spec.suspend_timeout_duration == "600s" and .status.suspend_timeout_duration == "600s" and .spec.settings.pg_settings == {statement_timeout:"8000"} and .status.settings.pg_settings.statement_timeout == "8000" and (.spec | has("disabled")) and .spec.disabled == false and .status.disabled == false and .spec.endpoint_type == "ENDPOINT_TYPE_READ_ONLY" and .status.endpoint_type == "ENDPOINT_TYPE_READ_ONLY" and .spec.autoscaling_limit_min_cu == 0.5 and .status.autoscaling_limit_min_cu == 0.5 and .spec.autoscaling_limit_max_cu == 8 and .status.autoscaling_limit_max_cu == 8' LOG.before.json > /dev/null
+uid="$(jq -r .uid LOG.before.json)"
+
+endpoint_poll() {
+    local arm=$1 timeout=$2
+    retry --expect-exit-code 0 "$BASH" -c '
+      name=$1; uid=$2; arm=$3; timeout=$4; shift 4
+      MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+        jq -e --arg name "$name" --arg uid "$uid" --arg arm "$arm" --arg timeout "$timeout" '\''.uid == $uid and .name == $name and .spec.settings.pg_settings == {statement_timeout:"8000"} and .status.settings.pg_settings.statement_timeout == "8000" and (.spec | has("disabled")) and .spec.disabled == false and .status.disabled == false and .spec.endpoint_type == "ENDPOINT_TYPE_READ_ONLY" and .status.endpoint_type == "ENDPOINT_TYPE_READ_ONLY" and .spec.autoscaling_limit_min_cu == 0.5 and .status.autoscaling_limit_min_cu == 0.5 and .spec.autoscaling_limit_max_cu == 8 and .status.autoscaling_limit_max_cu == 8 and (if $arm == "no_suspension" then .spec.no_suspension == true and (.spec | has("suspend_timeout_duration") | not) and (.status | has("suspend_timeout_duration") | not) else .spec.suspend_timeout_duration == $timeout and .status.suspend_timeout_duration == $timeout and (.spec | has("no_suspension") | not) end)'\'' LOG.state.json > /dev/null
+    ' _ "$endpoint_name" "$uid" "$arm" "$timeout" $CLI
+}
+endpoint_update() {
+    local phase=$1 arm=$2
+    $CLI bundle plan -o json | plan_filter.py resources.postgres_endpoints.my_endpoint > LOG.plan.json
+    jq -e '.action == "update"' LOG.plan.json > /dev/null
+    : > "$OUT_REQUESTS"
+    trace $CLI bundle deploy
+    print_requests.py //api/2.0/postgres/ > "LOG.writes.$phase.json"
+    MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$endpoint_name" --arg arm "$arm" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.suspension" and (.[0].body.spec | if $arm == "no_suspension" then .no_suspension == true and (has("suspend_timeout_duration") | not) else .suspend_timeout_duration == "300s" and (has("no_suspension") | not) end)' "LOG.writes.$phase.json" > /dev/null
+    endpoint_poll "$arm" 300s
+    $CLI bundle plan -o json | plan_filter.py resources.postgres_endpoints.my_endpoint > LOG.plan.after.json
+    jq -e '.action == "skip"' LOG.plan.after.json > /dev/null
+    jq -s 'map({method, path, q, spec: (.body.spec | {no_suspension, suspend_timeout_duration, disabled, autoscaling_limit_min_cu, autoscaling_limit_max_cu, endpoint_type, settings})})' "LOG.writes.$phase.json" > "out.requests.$phase.json"
+}
+
+title "Switch endpoint suspension and repair drift"
+update_file.py databricks.yml 'suspend_timeout_duration: 600s' 'suspend_timeout_duration: 300s'
+endpoint_update timeout timeout
+update_file.py databricks.yml 'suspend_timeout_duration: 300s' 'no_suspension: true'
+endpoint_update no_suspension no_suspension
+update_file.py databricks.yml 'no_suspension: true' 'suspend_timeout_duration: 300s'
+endpoint_update restored timeout
+: > "$OUT_REQUESTS"
+MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/postgres/$endpoint_name?update_mask=spec.suspension" --json @requests/external.json > LOG.operation.json
+print_requests.py //api/2.0/postgres/ > LOG.writes.external.json
+MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$endpoint_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.suspension" and .[0].body.spec.suspend_timeout_duration == "600s" and (.[0].body.spec | has("no_suspension") | not)' LOG.writes.external.json > /dev/null
+endpoint_poll timeout 600s
+endpoint_update repair timeout
+jq -s 'map({method, path, q, spec: (.body.spec | {suspend_timeout_duration})})' LOG.writes.external.json > out.requests.external.json
+jq '{spec: (.spec | {endpoint_type, disabled, autoscaling_limit_min_cu, autoscaling_limit_max_cu, suspend_timeout_duration, settings: {pg_settings: {statement_timeout: .settings.pg_settings.statement_timeout}}}), status: (.status | {endpoint_type, disabled, autoscaling_limit_min_cu, autoscaling_limit_max_cu, suspend_timeout_duration, settings: {pg_settings: {statement_timeout: .settings.pg_settings.statement_timeout}}})} | (.spec.autoscaling_limit_max_cu, .status.autoscaling_limit_max_cu) |= . + 0' LOG.state.json > out.state.repair.json
+cp LOG.plan.after.json out.plan.after_repair.json
+trace $CLI bundle destroy --auto-approve
+trap - EXIT
+MSYS_NO_PATHCONV=1 musterr $CLI api get "/api/2.0/postgres/$endpoint_name" > LOG.cleanup.txt 2>&1
+contains.py "not found" < LOG.cleanup.txt > LOG.cleanup.checked.txt

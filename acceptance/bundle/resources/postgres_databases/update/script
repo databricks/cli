@@ -8,7 +8,7 @@ trap cleanup EXIT
 
 print_requests() {
     local name=$1
-    trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.${name}.json
+    trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.${name}.json
     rm -f "$OUT_REQUESTS"
 }
 
@@ -59,3 +59,56 @@ trace $CLI bundle deploy
 print_requests restore
 
 trace retry $CLI postgres get-database "${database_name}" | database_fields
+
+title "Update and repair the database owner"
+owner_b="$(read_id.py owner_b)"
+owner_a="$(read_id.py owner)"
+test -n "$owner_a" && test -n "$owner_b" && test "$owner_a" != "$owner_b"
+for owner in "$owner_a" "$owner_b"; do
+    MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$owner" > LOG.role.json
+    jq -e --arg name "$owner" --arg parent "$branch_name" '.name == $name and .parent == $parent' LOG.role.json > /dev/null
+done
+MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$database_name" > LOG.before.json
+jq -e --arg name "$database_name" '.name == $name and (.create_time | type == "string" and length > 0)' LOG.before.json > /dev/null
+
+owner_update() {
+    local phase=$1 owner=$2
+    $CLI bundle plan -o json | plan_filter.py resources.postgres_databases.my_database > LOG.plan.json
+    jq -e '.action == "update"' LOG.plan.json > /dev/null
+    : > "$OUT_REQUESTS"
+    trace $CLI bundle deploy
+    print_requests.py //api/2.0/postgres/ > "LOG.writes.$phase.json"
+    MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$database_name" --arg owner "$owner" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.role" and .[0].body.spec.role == $owner and .[0].body.spec.postgres_database == "initial_db_name"' "LOG.writes.$phase.json" > /dev/null
+    retry --expect-exit-code 0 "$BASH" -c '
+      name=$1; owner=$2; shift 2
+      MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+        jq -e --arg owner "$owner" '\''.spec.role == $owner and .status.role == $owner and .spec.postgres_database == "initial_db_name" and .status.postgres_database == "initial_db_name"'\'' LOG.state.json > /dev/null
+    ' _ "$database_name" "$owner" $CLI
+    jq -e --slurpfile b LOG.before.json '.name == $b[0].name and .create_time == $b[0].create_time' LOG.state.json > /dev/null
+    $CLI bundle plan -o json | plan_filter.py resources.postgres_databases.my_database > LOG.plan.after.json
+    jq -e '.action == "skip"' LOG.plan.after.json > /dev/null
+    jq -s 'map({method, path, q, body: {spec: {role: .body.spec.role, postgres_database: .body.spec.postgres_database}}})' "LOG.writes.$phase.json" > "out.requests.$phase.json"
+}
+update_file.py databricks.yml 'role: ${resources.postgres_roles.owner.id}' 'role: ${resources.postgres_roles.owner_b.id}'
+owner_update owner_b "$owner_b"
+update_file.py databricks.yml 'role: ${resources.postgres_roles.owner_b.id}' 'role: ${resources.postgres_roles.owner.id}'
+owner_update owner_a "$owner_a"
+
+jq -n --arg role "$owner_b" '{spec:{role:$role,postgres_database:"initial_db_name"}}' > LOG.request.json
+: > "$OUT_REQUESTS"
+MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/postgres/$database_name?update_mask=spec.role,spec.postgres_database" --json @LOG.request.json > LOG.operation.json
+print_requests.py //api/2.0/postgres/ > LOG.writes.external.json
+MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$database_name" --arg owner "$owner_b" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.role,spec.postgres_database" and .[0].body.spec.role == $owner and .[0].body.spec.postgres_database == "initial_db_name"' LOG.writes.external.json > /dev/null
+retry --expect-exit-code 0 "$BASH" -c '
+  name=$1; owner=$2; shift 2
+  MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+    jq -e --arg owner "$owner" '\''.spec.role == $owner and .status.role == $owner and .spec.postgres_database == "initial_db_name" and .status.postgres_database == "initial_db_name"'\'' LOG.state.json > /dev/null
+' _ "$database_name" "$owner_b" $CLI
+owner_update repair "$owner_a"
+jq -s 'map({method, path, q, body: {spec: {role: .body.spec.role, postgres_database: .body.spec.postgres_database}}})' LOG.writes.external.json > out.requests.external.json
+jq '{spec: {role: .spec.role, postgres_database: .spec.postgres_database}, status: {role: .status.role, postgres_database: .status.postgres_database}}' LOG.state.json > out.state.repair.json
+cp LOG.plan.after.json out.plan.after_repair.json
+trace $CLI bundle destroy --auto-approve
+trap - EXIT
+MSYS_NO_PATHCONV=1 musterr $CLI api get "/api/2.0/postgres/$database_name" > LOG.cleanup.txt 2>&1
+contains.py "not found" < LOG.cleanup.txt > LOG.cleanup.checked.txt

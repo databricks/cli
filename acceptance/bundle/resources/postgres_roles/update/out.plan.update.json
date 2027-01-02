@@ -9,7 +9,9 @@
   "new_state": {
     "value": {
       "attributes": {
-        "createdb": true
+        "bypassrls": false,
+        "createdb": true,
+        "createrole": false
       },
       "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main",
       "postgres_role": "app_role",

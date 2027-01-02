@@ -1,0 +1,11 @@
+[
+  {
+    "method": "PATCH",
+    "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]",
+    "q": {
+      "update_mask": "spec.enable_pg_native_login"
+    },
+    "present": true,
+    "value": false
+  }
+]

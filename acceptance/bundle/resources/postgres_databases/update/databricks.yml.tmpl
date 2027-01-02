@@ -23,6 +23,10 @@ resources:
       parent: ${resources.postgres_branches.main.id}
       role_id: app-owner
       postgres_role: app_owner
+    owner_b:
+      parent: ${resources.postgres_branches.main.id}
+      role_id: app-owner-b
+      postgres_role: app_owner_b
 
   postgres_databases:
     my_database:

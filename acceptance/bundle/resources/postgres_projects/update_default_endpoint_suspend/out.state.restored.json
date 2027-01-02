@@ -1,0 +1,18 @@
+{
+  "spec": {
+    "autoscaling_limit_min_cu": 0.5,
+    "autoscaling_limit_max_cu": 4,
+    "suspend_timeout_duration": "300s",
+    "pg_settings": {
+      "statement_timeout": "8000"
+    }
+  },
+  "status": {
+    "autoscaling_limit_min_cu": 0.5,
+    "autoscaling_limit_max_cu": 4,
+    "suspend_timeout_duration": "300s",
+    "pg_settings": {
+      "statement_timeout": "8000"
+    }
+  }
+}

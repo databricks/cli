@@ -1,0 +1,17 @@
+[
+  {
+    "method": "PATCH",
+    "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]",
+    "q": {
+      "update_mask": "spec.default_endpoint_settings.suspension"
+    },
+    "settings": {
+      "autoscaling_limit_max_cu": 4,
+      "autoscaling_limit_min_cu": 0.5,
+      "pg_settings": {
+        "statement_timeout": "8000"
+      },
+      "suspend_timeout_duration": "300s"
+    }
+  }
+]
