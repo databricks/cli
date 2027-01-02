@@ -28,17 +28,8 @@ func cloudSampled(v Variant) bool {
 	return !unsampled
 }
 
-// cloudUnsweepableConfigs names the configs that leave something no sweep by name finds, with why.
-var cloudUnsweepableConfigs = map[string]string{
-	// Renaming the volume would break the config's recorded migrate fixture.
-	"volume_path_job_ref.yml.tmpl": "its volume is named after a job id, which carries no marker",
-}
-
 // cloudUnsweepable returns why what the variant's plan creates can't all be swept on cloud, or "".
 func cloudUnsweepable(v Variant, plan interruptedPlan) string {
-	if reason := cloudUnsweepableConfigs[v.InputConfig()]; reason != "" {
-		return reason
-	}
 	for _, key := range slices.Sorted(maps.Keys(plan.Plan)) {
 		if t := resourceType(key); t != "" && cloudSweepers[sweeperType(t)].list == nil {
 			return key + ": " + CloudSkipped[t]

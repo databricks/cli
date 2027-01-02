@@ -4,7 +4,8 @@ bundle:
 # The volume name references foo.id (only known after deploy), so volume_path
 # resolves at deploy and exercises the foo -> data.volume_path -> process chain
 # on both engines. schema_name must be a real schema (create-volume validates
-# it), so it points at "default" rather than a deferred reference.
+# it), so it points at one the config's Init hook creates (volume_path_job_ref.go)
+# rather than a deferred reference.
 resources:
   jobs:
     foo:
@@ -19,5 +20,5 @@ resources:
   volumes:
     data:
       catalog_name: main
-      schema_name: default
+      schema_name: vol_inv_$UNIQUE_NAME
       name: ${resources.jobs.foo.id}

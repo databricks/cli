@@ -22,7 +22,7 @@
     "body": {
       "catalog_name": "main",
       "name": "8790683801080979000",
-      "schema_name": "default",
+      "schema_name": "vol_inv_[UNIQUE_NAME]",
       "volume_type": "MANAGED"
     }
   },
@@ -40,7 +40,7 @@
       "name": "test-job-process-[UNIQUE_NAME]",
       "parameters": [
         {
-          "default": "/Volumes/main/default/8790683801080979000",
+          "default": "/Volumes/main/vol_inv_[UNIQUE_NAME]/8790683801080979000",
           "name": "data_path"
         }
       ],
