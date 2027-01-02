@@ -46,6 +46,9 @@ var approvalTable = []approvalEntry{
 	// No destroy message: the deploy message warns that a recreated dashboard gets a new
 	// ID and URL, and destroy recreates nothing.
 	{group: "dashboards", deployMessage: deleteOrRecreateDashboardMessage},
+	// No destroy message: the deploy message warns about what a recreated app loses, and
+	// destroy recreates nothing.
+	{group: "apps", deployMessage: deleteOrRecreateAppMessage},
 	{group: "database_instances", deployMessage: deleteOrRecreateDatabaseInstanceMessage, destroyMessage: deleteDatabaseInstanceMessage},
 	{group: "synced_database_tables", deployMessage: deleteOrRecreateSyncedDatabaseTableMessage, destroyMessage: deleteSyncedDatabaseTableMessage},
 	{group: "postgres_projects", deployMessage: deleteOrRecreatePostgresProjectMessage, destroyMessage: deletePostgresProjectMessage},

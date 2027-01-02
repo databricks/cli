@@ -204,8 +204,13 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Apply the saved plan without attributing terminal teardown to this delete
 
->>> [CLI] bundle deploy --plan .databricks/recreate-plan.json 2>&1 | contains.py "Resources: 1 created, 0 changed, 0 deleted, 0 unchanged"
+>>> [CLI] bundle deploy --auto-approve --plan .databricks/recreate-plan.json 2>&1 | contains.py "Resources: 1 created, 0 changed, 0 deleted, 0 unchanged"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default/files...
+
+This action will result in the deletion or recreation of the following apps.
+A recreated app gets a new service principal, so permissions granted to the old one outside
+the bundle are lost, and its deployment history is lost:
+  recreate resources.apps.myapp
 Recreated apps.myapp
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
@@ -249,8 +254,13 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Apply the saved delete plan without claiming the external teardown
 
->>> [CLI] bundle deploy --plan .databricks/delete-plan.json 2>&1 | contains.py "Resources: 0 created, 0 changed, 0 deleted, 0 unchanged" "!Deleted apps.myapp" "!Removed apps.myapp from state"
+>>> [CLI] bundle deploy --auto-approve --plan .databricks/delete-plan.json 2>&1 | contains.py "Resources: 0 created, 0 changed, 0 deleted, 0 unchanged" "!Deleted apps.myapp" "!Removed apps.myapp from state"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default/files...
+
+This action will result in the deletion or recreation of the following apps.
+A recreated app gets a new service principal, so permissions granted to the old one outside
+the bundle are lost, and its deployment history is lost:
+  delete resources.apps.myapp
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
