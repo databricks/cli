@@ -403,6 +403,16 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			wantCreates: 2,
 		},
 		{
+			// After the deletion the lookup waited for, the backend can hold the name for a moment: a
+			// repeat rejected again is repeated again.
+			name:        "repeats a create rejected again after the lookup waited for a deletion",
+			stored:      &recoverBoundRemote{Name: "foo", State: "deleting-once"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}, {err: taken}},
+			size:        2,
+			wantCreates: 3,
+			wantSize:    2,
+		},
+		{
 			// The resource that takes the freed name is someone else's, even within the window.
 			name:        "keeps the error of a repeat after a deletion freed the name, without a lookup",
 			stored:      &recoverBoundRemote{Name: "foo", State: "deleting-once"},

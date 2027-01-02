@@ -45,9 +45,12 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 	if actionType == deployplan.Create {
 		if planEntry.Settling {
 			// The plan found the old resource being deleted (see PlanEntry.Settling).
-			if err := d.waitDeleted(ctx, db.GetResourceID(d.ResourceKey)); err != nil {
+			oldID := db.GetResourceID(d.ResourceKey)
+			if err := d.waitDeleted(ctx, oldID); err != nil {
 				return err
 			}
+			// Unity Catalog names are case-insensitive.
+			d.nameFreed = strings.EqualFold(oldID, d.Adapter.Name(newState))
 		}
 		return d.Create(ctx, db, newState)
 	}
@@ -269,6 +272,7 @@ func (d *DeploymentUnit) lookUpCreated(ctx context.Context, newState any, start 
 		if err := d.waitDeleted(ctx, name); err != nil {
 			return nil, false, false, err
 		}
+		d.nameFreed = true
 		return nil, false, true, nil
 	}
 	if released {
@@ -498,6 +502,9 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 		return fmt.Errorf("waiting after deleting id=%s: %w", oldID, err)
 	}
 	d.recreateDeleted = deleted
+	// Only a deletion at the name frees it: a recreate that moves the resource, as to another
+	// schema, deleted one that never held the new name. Unity Catalog names are case-insensitive.
+	d.nameFreed = strings.EqualFold(oldID, d.Adapter.Name(newState))
 
 	return d.Create(ctx, db, newState)
 }

@@ -127,9 +127,10 @@ const maxNameReleases = 3
 
 // waitNameReleased reports whether err rejected a create because the name is taken by a resource
 // being deleted, after waiting for that resource to be gone, so the create can be repeated. Only a
-// resource with a name_field can tell; any other err, or a resource that holds the name and is not
-// being deleted, leaves err as the create's result. A wait that fails returns its error, which
-// replaces err.
+// resource with a name_field can tell. A read at the name that finds nothing counts as the name
+// freed once, and again only after this unit waited for a deletion (nameFreed). Any other err, a
+// resource that holds the name and is not being deleted, or a read that fails, leaves err as the
+// create's result. A wait that fails returns its error, which replaces err.
 //
 // released counts the repeats so far. Before each, it pauses a little longer, as the backend can
 // hold the name for a moment after a read finds the resource gone, and logs the usual retry
@@ -142,7 +143,17 @@ func (d *DeploymentUnit) waitNameReleased(ctx context.Context, newState any, err
 	remote, readErr := d.Adapter.DoRead(ctx, name)
 	switch {
 	case apierr.IsMissing(readErr):
-		// Gone since the create was rejected.
+		// Gone since the create was rejected: the backend can hold a name for a moment after a
+		// deletion, which may be one under another key of this deploy. That is worth one repeat; more
+		// only after a deletion this unit waited for (nameFreed), since what holds the name may be no
+		// such resource, as a table that holds a volume's name, and each repeat fails the same way.
+		// The cost: after a deletion this unit did not wait for, a name the backend holds past the
+		// repeat fails the create, and the next deploy creates it. That deletion can be under
+		// another key of this deploy (a key rename; it runs in another unit), a 'bundle destroy'
+		// just before, or one outside the bundle.
+		if released > 0 && !d.nameFreed {
+			return false, nil
+		}
 	case readErr != nil:
 		return false, nil //nolint:nilerr // The create's rejection stays its result; the read only decides whether to repeat it.
 	default:
@@ -155,6 +166,7 @@ func (d *DeploymentUnit) waitNameReleased(ctx context.Context, newState any, err
 		if err := d.waitDeleted(ctx, name); err != nil {
 			return false, err
 		}
+		d.nameFreed = true
 	}
 	if err := retry.PauseFor(ctx, err, retry.Interval(ctx, time.Second<<released)); err != nil {
 		return false, err

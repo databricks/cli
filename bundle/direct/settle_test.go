@@ -175,6 +175,53 @@ func TestCreateWaitsForDeletionThePlanFound(t *testing.T) {
 	assert.Equal(t, "id", db.GetResourceID(d.ResourceKey))
 }
 
+// After the deletion the plan found, the backend can hold the name for a moment: a create rejected
+// again after a repeat is repeated again.
+func TestCreateRepeatsAfterTheDeletionThePlanFound(t *testing.T) {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	taken := &apierr.APIError{StatusCode: 409, ErrorCode: "ALREADY_EXISTS", Message: "taken"}
+	r := &scriptedResource{reads: []string{"deleting", "gone"}, createErrs: []error{taken, taken}}
+	adapter, err := dresources.NewAdapter(r, "fake", nil)
+	require.NoError(t, err)
+	cfg := *adapter.ResourceConfig()
+	cfg.NameField = "name"
+	cfg.ProvidedIDFields = []dresources.FieldRule{{Field: mustParsePattern(t, "name"), Reason: "id_field"}}
+	adapter, err = adapter.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	db := newEmptyIDDeploymentState(t)
+	defer finalizeEmptyIDState(t, db)
+	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+	require.NoError(t, db.SaveState(t.Context(), d.ResourceKey, "FOO", &emptyIDState{Name: "foo"}, nil))
+
+	entry := &deployplan.PlanEntry{Action: deployplan.Create, Settling: true}
+	require.NoError(t, d.Deploy(ctx, db, &emptyIDState{Name: "foo"}, deployplan.Create, entry))
+	assert.Equal(t, 3, r.creates)
+}
+
+// A deletion the plan found at another name, as of a resource moved to another schema, never held
+// the name being created: a read there that finds nothing is worth one repeat only.
+func TestCreateRepeatsOnceAfterADeletionThePlanFoundElsewhere(t *testing.T) {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	taken := &apierr.APIError{StatusCode: 409, ErrorCode: "ALREADY_EXISTS", Message: "taken"}
+	r := &scriptedResource{reads: []string{"deleting", "gone"}, createErrs: []error{taken, taken}}
+	adapter, err := dresources.NewAdapter(r, "fake", nil)
+	require.NoError(t, err)
+	cfg := *adapter.ResourceConfig()
+	cfg.NameField = "name"
+	cfg.ProvidedIDFields = []dresources.FieldRule{{Field: mustParsePattern(t, "name"), Reason: "id_field"}}
+	adapter, err = adapter.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	db := newEmptyIDDeploymentState(t)
+	defer finalizeEmptyIDState(t, db)
+	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+	require.NoError(t, db.SaveState(t.Context(), d.ResourceKey, "old", &emptyIDState{Name: "old"}, nil))
+
+	entry := &deployplan.PlanEntry{Action: deployplan.Create, Settling: true}
+	err = d.Deploy(ctx, db, &emptyIDState{Name: "foo"}, deployplan.Create, entry)
+	assert.ErrorContains(t, err, "taken")
+	assert.Equal(t, 2, r.creates)
+}
+
 // settle_timeout bounds a settle, unless DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT is set: then the cap
 // does, also when it allows more than settle_timeout. The resource settles on its second read,
 // about a second in, after settle_timeout has run out.
@@ -312,20 +359,28 @@ func TestCreateWaitsForADeletingResourceThatHoldsTheName(t *testing.T) {
 			wantErr:     "taken",
 		},
 		{
-			// The backend can hold a name for a moment after a read finds the resource gone.
-			name:        "held for a moment after it is gone",
+			// What holds the name may be no resource of this kind, as a table holds a volume's name:
+			// without a deletion this unit waited for, a read that finds nothing is worth one repeat.
+			name:        "gone again without a deletion it waited for",
 			reads:       []string{"gone"},
 			createErrs:  []error{taken, taken},
-			wantCreates: 3,
+			wantCreates: 2,
 			wantReads:   2,
+			wantErr:     "taken",
+		},
+		{
+			// The backend can hold a name for a moment after a deletion this unit waited for.
+			name:        "held for a moment after a deletion it waited for",
+			reads:       []string{"deleting", "gone"},
+			createErrs:  []error{taken, taken},
+			wantCreates: 3,
 		},
 		{
 			// The backend can hold a name briefly after the resource is gone, but not forever.
 			name:        "repeats are bounded",
-			reads:       []string{"gone"},
+			reads:       []string{"deleting", "gone"},
 			createErrs:  []error{taken, taken, taken, taken, taken},
 			wantCreates: 1 + maxNameReleases,
-			wantReads:   maxNameReleases,
 			wantErr:     "taken",
 		},
 	} {
@@ -362,12 +417,12 @@ func TestCreateWaitsForADeletingResourceThatHoldsTheName(t *testing.T) {
 	}
 }
 
-// The repeats after a name release back off: the backend can hold a name for a moment after a read
-// finds the resource gone. Two repeats pause 1s and then 2s.
+// The repeats after a name release back off: the backend can hold a name for a moment after a
+// deletion. Two repeats pause 1s and then 2s.
 func TestCreateBacksOffAfterANameRelease(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		taken := &apierr.APIError{StatusCode: 409, ErrorCode: "ALREADY_EXISTS", Message: "taken"}
-		r := &scriptedResource{reads: []string{"gone"}, createErrs: []error{taken, taken}}
+		r := &scriptedResource{reads: []string{"deleting", "gone"}, createErrs: []error{taken, taken}}
 		adapter, err := dresources.NewAdapter(r, "fake", nil)
 		require.NoError(t, err)
 		cfg := *adapter.ResourceConfig()

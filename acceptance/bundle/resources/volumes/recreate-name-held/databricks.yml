@@ -1,0 +1,13 @@
+bundle:
+  name: volume-recreate-name-held
+
+sync:
+  paths: []
+
+resources:
+  volumes:
+    vol1:
+      catalog_name: main
+      schema_name: default
+      name: Vol1 # Mixed case: the recorded ID is lowercase, so this pins the case-insensitive match in Recreate.
+      volume_type: MANAGED
