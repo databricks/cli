@@ -1,0 +1,15 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+job_id=$(read_id.py job)
+
+title "Remove the grant remotely; the entry without a level does not count as a second declaration"
+$CLI permissions set jobs "$job_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"}]}' >> LOG.permissions_set
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --save -o json | jq '{status, changes, skippedChanges}'
+trace diff.py databricks.yml.backup databricks.yml
+trace $CLI bundle plan
+rm databricks.yml.backup

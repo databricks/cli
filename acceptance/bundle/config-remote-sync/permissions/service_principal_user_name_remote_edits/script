@@ -9,6 +9,7 @@ editable_id=$(read_id.py editable)
 same_key_id=$(read_id.py same_key)
 ambiguous_id=$(read_id.py ambiguous)
 outranked_id=$(read_id.py outranked)
+override_lower_id=$(read_id.py override_lower)
 
 title "Raise the permission remotely and sync it under user_name"
 $CLI permissions set jobs "$editable_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"},{"permission_level":"CAN_MANAGE","service_principal_name":"'"$principal"'"}]}' >> LOG.permissions_set
@@ -53,5 +54,17 @@ title "Lower the level below two declarations, one of them in the target overrid
 $CLI permissions set jobs "$outranked_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"},{"permission_level":"CAN_VIEW","user_name":"same@example.test"}]}' >> LOG.permissions_set
 cp databricks.yml databricks.yml.backup
 trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$outranked_id" | jq '{status, changes, skippedChanges}'
+trace diff.py databricks.yml.backup databricks.yml
+trace $CLI bundle plan
+
+title "Lower the level to one no other declaration outranks"
+$CLI permissions set jobs "$override_lower_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"},{"permission_level":"CAN_MANAGE_RUN","user_name":"same@example.test"}]}' >> LOG.permissions_set
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$override_lower_id" | jq '{status, changes, skippedChanges}'
+trace diff.py databricks.yml.backup databricks.yml
+trace $CLI bundle plan
+$CLI permissions set jobs "$override_lower_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"}]}' >> LOG.permissions_set
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$override_lower_id" | jq '{status, changes, skippedChanges}'
 trace diff.py databricks.yml.backup databricks.yml
 rm databricks.yml.backup

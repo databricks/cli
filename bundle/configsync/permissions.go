@@ -213,11 +213,10 @@ func duplicateDeclarationsReason(b *bundle.Bundle, blocks *blockResolver, resour
 		}
 	}
 
-	var permissionsPath *structpath.PatternNode
-	for _, part := range strings.SplitN(resourceKey, ".", 3) {
-		permissionsPath = structpath.NewPatternStringKey(permissionsPath, part)
+	permissionsPath, err := structpath.ParsePattern(resourceKeyPath(resourceKey).String() + ".permissions")
+	if err != nil {
+		return ""
 	}
-	permissionsPath = structpath.NewPatternStringKey(permissionsPath, "permissions")
 
 	var declarations []string
 	outranking := 0
@@ -225,7 +224,9 @@ func duplicateDeclarationsReason(b *bundle.Bundle, blocks *blockResolver, resour
 		permissions, _ := preResolvedValueAt(blocks.blocks[block], blocks.candidatePath(block, permissionsPath))
 		sequence, _ := permissions.AsSequence()
 		for _, permission := range sequence {
-			if resourcemutator.PermissionPrincipal(permission) != principal {
+			// FixPermissions drops an entry without a level, so it grants nothing.
+			level, _ := permission.Get("level").AsString()
+			if level == "" || resourcemutator.PermissionPrincipal(permission) != principal {
 				continue
 			}
 			location := permission.Location()
@@ -233,7 +234,6 @@ func duplicateDeclarationsReason(b *bundle.Bundle, blocks *blockResolver, resour
 				location.File = rel
 			}
 			declarations = append(declarations, location.String())
-			level, _ := permission.Get("level").AsString()
 			if newLevel == "" || resources.CompareLevels(level, newLevel) > 0 {
 				outranking++
 			}

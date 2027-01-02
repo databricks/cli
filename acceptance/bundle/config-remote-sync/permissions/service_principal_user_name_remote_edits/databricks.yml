@@ -43,6 +43,15 @@ resources:
         - task_key: t1
           notebook_task:
             notebook_path: /Shared/notebook
+    override_lower:
+      name: test-sync-sp-user-name-override-lower
+      permissions:
+        - user_name: same@example.test
+          level: CAN_MANAGE
+      tasks:
+        - task_key: t1
+          notebook_task:
+            notebook_path: /Shared/notebook
 
 targets:
   default:
@@ -52,3 +61,7 @@ targets:
           permissions:
             - user_name: same@example.test
               level: CAN_MANAGE
+        override_lower:
+          permissions:
+            - user_name: same@example.test
+              level: CAN_VIEW

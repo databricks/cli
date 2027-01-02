@@ -1,0 +1,55 @@
+
+>>> [CLI] bundle deploy
+Warning: permission without a level is ignored
+  at resources.jobs.job.permissions[1]
+  in databricks.yml:11:11
+
+Set level
+
+Bundle "test-sync-duplicate-without-level" path: /Workspace/Users/[USERNAME]/.bundle/test-sync-duplicate-without-level/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sync-duplicate-without-level/default/files...
+Created jobs.job
+Created jobs.job.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Remove the grant remotely; the entry without a level does not count as a second declaration
+
+>>> [CLI] bundle config-remote-sync --save -o json | jq '{status, changes, skippedChanges}'
+Warning: permission without a level is ignored
+  at resources.jobs.job.permissions[1]
+  in databricks.yml:11:11
+
+Set level
+
+{
+  "status": "success",
+  "changes": {
+    "resources.jobs.job": {
+      "permissions[user_name='same@example.test']": {
+        "operation": "remove"
+      }
+    }
+  },
+  "skippedChanges": null
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -8,6 +8,4 @@
+       permissions:
+         - user_name: same@example.test
+-          level: CAN_VIEW
+-        - user_name: same@example.test
+       tasks:
+         - task_key: t1
+
+>>> [CLI] bundle plan
+Warning: permission without a level is ignored
+  at resources.jobs.job.permissions[0]
+  in databricks.yml:9:11
+
+Set level
+
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
