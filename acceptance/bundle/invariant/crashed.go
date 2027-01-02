@@ -605,7 +605,7 @@ func snapshotLocalFiles(v Variant) map[string][]byte {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		data, err := os.ReadFile(path)
+		data, err := readLocalFile(path)
 		// The state save renames a temp file into place, so a listed file may be gone by now.
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
