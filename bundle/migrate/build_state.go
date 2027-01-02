@@ -2,7 +2,6 @@ package migrate
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -44,6 +43,9 @@ func DropSecretScopeAclsNotInConfig(cfg *config.Root, tfIDs map[string]string) {
 // direct plan to delete them. Without this, a config that dropped every resource would record no
 // WAL entries at all and Finalize would persist no state file. An empty terraform state seeds
 // nothing, so its base file is written directly; the header-only Finalize leaves it intact.
+//
+// The minimal entry keeps the etag terraform recorded: if the config declares the resource again
+// before a deploy deletes it, the etag is what tells a remote edit from the deployed content.
 func SeedState(ctx context.Context, stateDB *dstate.DeploymentState, tfState *TFState) error {
 	if len(tfState.IDs) == 0 && len(tfState.Attrs) == 0 {
 		if err := stateDB.Persist(); err != nil {
@@ -52,11 +54,16 @@ func SeedState(ctx context.Context, stateDB *dstate.DeploymentState, tfState *TF
 		return nil
 	}
 	for key, id := range tfState.IDs {
-		if err := stateDB.SaveState(ctx, key, id, json.RawMessage("{}"), nil); err != nil {
+		if err := stateDB.SaveState(ctx, key, id, seededState{Etag: tfState.Etags[key]}, nil); err != nil {
 			return fmt.Errorf("seeding migrated state for %s: %w", key, err)
 		}
 	}
 	return nil
+}
+
+// seededState is the state SeedState records for a resource.
+type seededState struct {
+	Etag string `json:"etag,omitempty"`
 }
 
 // BuildStateFromTF iterates over bundle resources, resolves cross-resource

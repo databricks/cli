@@ -9,7 +9,7 @@ trace replay_tfstate.py terraform-requests.json terraform.tfstate
 replace_ids.py
 DASHBOARD_ID=$(read_id.py dashboard1)
 
-title "Migrate while the dashboard is not in the configuration: it is recorded without an etag"
+title "Migrate while the dashboard is not in the configuration: only its id and etag are recorded"
 trace $CLI bundle deployment migrate 2>&1 | contains.py 'Migrated 1 resources'
 trace print_state.py | jq -c '.state'
 
@@ -21,9 +21,14 @@ title "Edit the dashboard outside the bundle"
 $CLI lakeview update "$DASHBOARD_ID" --serialized-dashboard '{"pages":[{"name":"ui","displayName":"Edited in the UI"}]}' --warehouse-id 123456 > LOG.remote-update
 trace $CLI lakeview get "$DASHBOARD_ID" | page_names
 
-title "Neither plan nor deploy reports the remote edit, and deploy overwrites it without --force"
+title "Plan warns about the remote edit and deploy refuses to overwrite it"
 trace $CLI bundle plan
-trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 trace $CLI lakeview get "$DASHBOARD_ID" | page_names
+
+title "Deploy with --force overwrites it"
+trace $CLI bundle deploy --force
+trace $CLI lakeview get "$DASHBOARD_ID" | page_names
+trace $CLI bundle plan
 
 rm "$OUT_REQUESTS"

@@ -26,6 +26,8 @@ type TFState struct {
 	Attrs TFStateAttrs
 	// IDs maps bundle resource key → resource ID.
 	IDs map[string]string
+	// Etags maps bundle resource key → the etag terraform recorded, for the resources that have one.
+	Etags map[string]string
 }
 
 // rawTFState is the on-disk terraform state format; it captures everything we need in one parse.
@@ -67,10 +69,14 @@ func ParseTFStateFull(ctx context.Context, path string) (*TFState, error) {
 		return nil, err
 	}
 	ids := make(map[string]string, len(exportedIDs))
+	etags := make(map[string]string)
 	for k, v := range exportedIDs {
 		ids[k] = v.ID
+		if v.ETag != "" {
+			etags[k] = v.ETag
+		}
 	}
-	return &TFState{Attrs: attrs, IDs: ids, Lineage: parsed.Lineage, Serial: parsed.Serial}, nil
+	return &TFState{Attrs: attrs, IDs: ids, Etags: etags, Lineage: parsed.Lineage, Serial: parsed.Serial}, nil
 }
 
 func parseTFStateAttrsFromRaw(s *rawTFState) TFStateAttrs {
