@@ -1,0 +1,24 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve -qq
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy -qq
+app_sp=$($CLI apps get existing-app | jq -r .service_principal_client_id)
+add_repl "$app_sp" APP_SP_CLIENT_ID
+update_file.py databricks.yml APP_PRINCIPAL "$app_sp"
+update_file.py databricks.yml '#ADD_SCOPES#' ''
+
+title "Deploy duplicate ACLs"
+$CLI bundle plan -o json > .databricks/plan.json
+trace $CLI bundle deploy -qq $(readplanarg .databricks/plan.json)
+new_app_sp=$($CLI apps get new-app | jq -r .service_principal_client_id)
+add_repl "$new_app_sp" NEW_APP_SP_CLIENT_ID
+trace print_requests.py //secrets/acls/ --sort
+
+title "Swap the reference and literal levels and redeploy"
+update_file.py databricks.yml 'level: READ # REFERENCE_LEVEL' 'level: WRITE # REFERENCE_LEVEL'
+update_file.py databricks.yml 'level: WRITE # LITERAL_LEVEL' 'level: READ # LITERAL_LEVEL'
+trace $CLI bundle plan
+trace $CLI bundle deploy -qq
+trace print_requests.py //secrets/acls/ --sort

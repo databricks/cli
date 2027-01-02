@@ -55,6 +55,12 @@ type IResource interface {
 	// Example: func (*ResourceJob) PrepareState(input *resources.Job) *jobs.JobSettings
 	PrepareState(input any) any
 
+	// [Optional] NormalizeResolvedState merges entries the API treats as one. It is called on
+	// the new state once all references are resolved, on a copy for plan comparison while some
+	// are still unresolved, and on migrated state. dependencies are the entry's DependsOn.
+	// It must not mutate its input because references may still point to positions in it.
+	NormalizeResolvedState(state any, dependencies []deployplan.DependsOnEntry) any
+
 	// [Required if type(remoteState) != type(state)] RemapState adapts remote state to local state type.
 	// The adapted remote state will then be compared with newState to detect remote drift.
 	// Adaptation is not necessary (but possible) if types already match.
@@ -145,18 +151,19 @@ type Adapter struct {
 	doCreate     *calladapt.BoundCaller
 
 	// Optional:
-	doReadEtag         *calladapt.BoundCaller
-	doDelete           *calladapt.BoundCaller
-	prepareInputConfig *calladapt.BoundCaller
-	isEmptyState       *calladapt.BoundCaller
-	doUpdate           *calladapt.BoundCaller
-	doUpdateWithID     *calladapt.BoundCaller
-	stateWithoutApply  *calladapt.BoundCaller
-	waitAfterDelete    *calladapt.BoundCaller
-	overrideChangeDesc *calladapt.BoundCaller
-	status             *calladapt.BoundCaller
-	idFromState        *calladapt.BoundCaller
-	keyedSlicesCall    *calladapt.BoundCaller
+	doReadEtag             *calladapt.BoundCaller
+	doDelete               *calladapt.BoundCaller
+	prepareInputConfig     *calladapt.BoundCaller
+	normalizeResolvedState *calladapt.BoundCaller
+	isEmptyState           *calladapt.BoundCaller
+	doUpdate               *calladapt.BoundCaller
+	doUpdateWithID         *calladapt.BoundCaller
+	stateWithoutApply      *calladapt.BoundCaller
+	waitAfterDelete        *calladapt.BoundCaller
+	overrideChangeDesc     *calladapt.BoundCaller
+	status                 *calladapt.BoundCaller
+	idFromState            *calladapt.BoundCaller
+	keyedSlicesCall        *calladapt.BoundCaller
 
 	resourceConfig          *ResourceLifecycleConfig
 	generatedResourceConfig *ResourceLifecycleConfig
@@ -293,6 +300,7 @@ func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTe
 		doDelete:                nil,
 		doCreate:                nil,
 		prepareInputConfig:      nil,
+		normalizeResolvedState:  nil,
 		isEmptyState:            nil,
 		doUpdate:                nil,
 		doUpdateWithID:          nil,
@@ -340,7 +348,7 @@ func rebind(c *calladapt.BoundCaller, receiver reflect.Value) *calladapt.BoundCa
 
 // callers lists every BoundCaller field so bind can rebind them all;
 // TestAdapterBindsAllCallers fails if one is missing.
-func (a *Adapter) callers() [16]**calladapt.BoundCaller {
+func (a *Adapter) callers() [17]**calladapt.BoundCaller {
 	return [...]**calladapt.BoundCaller{
 		&a.prepareState,
 		&a.remapState,
@@ -349,6 +357,7 @@ func (a *Adapter) callers() [16]**calladapt.BoundCaller {
 		&a.doReadEtag,
 		&a.doDelete,
 		&a.prepareInputConfig,
+		&a.normalizeResolvedState,
 		&a.isEmptyState,
 		&a.doUpdate,
 		&a.doUpdateWithID,
@@ -413,6 +422,11 @@ func (a *Adapter) initMethods(resource any) error {
 	}
 
 	a.prepareInputConfig, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "PrepareInputConfig")
+	if err != nil {
+		return err
+	}
+
+	a.normalizeResolvedState, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "NormalizeResolvedState")
 	if err != nil {
 		return err
 	}
@@ -524,6 +538,13 @@ func (a *Adapter) validate() error {
 		return fmt.Errorf("DoCreate must return (string, remoteType, error), got %d return values", len(a.doCreate.OutTypes))
 	}
 	validations = append(validations, "DoCreate remoteState return", a.doCreate.OutTypes[1], remoteType)
+
+	if a.normalizeResolvedState != nil {
+		validations = append(validations,
+			"NormalizeResolvedState input", a.normalizeResolvedState.InTypes[0], stateType,
+			"NormalizeResolvedState return", a.normalizeResolvedState.OutTypes[0], stateType,
+		)
+	}
 
 	if a.isEmptyState != nil {
 		validations = append(validations, "IsEmptyState newState", a.isEmptyState.InTypes[0], stateType)
@@ -776,6 +797,23 @@ func (a *Adapter) PrepareInputConfig(inputConfig any, resourceKey string) (*stru
 
 func (a *Adapter) PrepareState(input any) (any, error) {
 	outs, err := a.prepareState.Call(input)
+	if err != nil {
+		return nil, err
+	}
+	return outs[0], nil
+}
+
+// HasNormalizeResolvedState reports whether the resource normalizes resolved state.
+func (a *Adapter) HasNormalizeResolvedState() bool {
+	return a.normalizeResolvedState != nil
+}
+
+// NormalizeResolvedState calls the resource's resolved-state normalizer.
+func (a *Adapter) NormalizeResolvedState(state any, dependencies []deployplan.DependsOnEntry) (any, error) {
+	if a.normalizeResolvedState == nil {
+		return nil, errors.New("internal error: NormalizeResolvedState not found")
+	}
+	outs, err := a.normalizeResolvedState.Call(state, dependencies)
 	if err != nil {
 		return nil, err
 	}

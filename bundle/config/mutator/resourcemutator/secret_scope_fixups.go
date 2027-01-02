@@ -49,17 +49,13 @@ func collapsePermissions(scope *resources.SecretScope) error {
 	// Map to track the highest permission for each principal
 	principalPermissions := make(map[string]resources.SecretScopePermission)
 
-	// Define permission hierarchy
-	permissionRank := map[resources.SecretScopePermissionLevel]int{
-		resources.SecretScopePermissionLevelRead:   1,
-		resources.SecretScopePermissionLevelWrite:  2,
-		resources.SecretScopePermissionLevelManage: 3,
-	}
+	levels := resources.SecretScopePermissionLevel("").Values()
 
 	// Process all permissions and keep the highest level for each principal
 	for _, perm := range scope.Permissions {
 		// Validate permission level
-		if _, ok := permissionRank[perm.Level]; !ok {
+		rank := slices.Index(levels, perm.Level)
+		if rank < 0 {
 			return fmt.Errorf("unknown permission level %q for secret scope", perm.Level)
 		}
 
@@ -77,7 +73,7 @@ func collapsePermissions(scope *resources.SecretScope) error {
 		}
 
 		existing, exists := principalPermissions[principal]
-		if !exists || permissionRank[perm.Level] > permissionRank[existing.Level] {
+		if !exists || rank > slices.Index(levels, existing.Level) {
 			principalPermissions[principal] = perm
 		}
 	}

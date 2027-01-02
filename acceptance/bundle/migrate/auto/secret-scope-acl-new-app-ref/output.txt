@@ -1,7 +1,9 @@
 
-=== Replay a prior terraform deployment of a secret scope without permissions
+=== Replay a prior terraform deployment and grant users WRITE
 
 >>> replay_tfstate.py terraform-requests.json terraform.tfstate
+
+>>> [CLI] secrets put-acl test-scope-[UNIQUE_NAME] users WRITE
 
 === Add a new app and a scope ACL that references its service principal
 
@@ -22,7 +24,7 @@ Plan: 1 to add, 1 to change, 0 to delete, 1 unchanged
 >>> [CLI] bundle deployment migrate > LOG.migrate 2>&1
 
 >>> print_state.py | jq -c '.state["resources.secret_scopes.foo.permissions"].state'
-{"scope_name":"test-scope-[UNIQUE_NAME]","acls":[{"permission":"MANAGE","principal":"[USERNAME]"}]}
+{"scope_name":"test-scope-[UNIQUE_NAME]","acls":[{"permission":"WRITE","principal":"users"},{"permission":"MANAGE","principal":"[USERNAME]"}]}
 
 === Deploy creates the app and grants its service principal READ on the scope
 
@@ -40,6 +42,7 @@ Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
 >>> [CLI] secrets list-acls test-scope-[UNIQUE_NAME] | jq -c '.[]' | sort
 {"permission":"MANAGE","principal":"[USERNAME]"}
 {"permission":"READ","principal":"[APP_SP_CLIENT_ID]"}
+{"permission":"WRITE","principal":"users"}
 
 === Redeploy is a no-op
 

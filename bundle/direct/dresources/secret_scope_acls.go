@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
@@ -29,6 +31,28 @@ func (*ResourceSecretScopeAcls) New(client *databricks.WorkspaceClient) *Resourc
 
 func (*ResourceSecretScopeAcls) PrepareState(s *SecretScopeAclsState) *SecretScopeAclsState {
 	return s
+}
+
+// NormalizeResolvedState keeps the highest level for each principal, as collapsePermissions
+// does on the configuration. The duplicates left for it are one name listed under more than one
+// of user_name, group_name and service_principal_name, and a reference that resolves to a name
+// already listed.
+func (*ResourceSecretScopeAcls) NormalizeResolvedState(state *SecretScopeAclsState, _ []deployplan.DependsOnEntry) *SecretScopeAclsState {
+	levels := resources.SecretScopePermissionLevel("").Values()
+	indices := make(map[string]int, len(state.Acls))
+	acls := make([]workspace.AclItem, 0, len(state.Acls))
+	for _, acl := range state.Acls {
+		index, exists := indices[acl.Principal]
+		if !exists {
+			indices[acl.Principal] = len(acls)
+			acls = append(acls, acl)
+		} else if slices.Index(levels, resources.SecretScopePermissionLevel(acl.Permission)) > slices.Index(levels, resources.SecretScopePermissionLevel(acls[index].Permission)) {
+			acls[index] = acl
+		}
+	}
+	result := *state
+	result.Acls = acls
+	return &result
 }
 
 func (*ResourceSecretScopeAcls) PrepareInputConfig(inputConfig *[]resources.SecretScopePermission, resourceKey string) (*structvar.StructVar, error) {

@@ -7,8 +7,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-title "Replay a prior terraform deployment of a secret scope without permissions"
+title "Replay a prior terraform deployment and grant users WRITE"
 trace replay_tfstate.py terraform-requests.json terraform.tfstate
+trace $CLI secrets put-acl test-scope-$UNIQUE_NAME users WRITE
 rm -f "$OUT_REQUESTS"
 
 # The scope gains a READ ACL for the service principal of a new app that terraform never

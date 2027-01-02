@@ -280,6 +280,13 @@ func BuildStateFromTF(
 			dropEntriesWithoutPrincipal(sv.Value)
 		}
 
+		if adapter.HasNormalizeResolvedState() {
+			sv.Value, err = adapter.NormalizeResolvedState(sv.Value, dependsOn)
+			if err != nil {
+				return warningsSeen, fmt.Errorf("%s: normalizing state: %w", node, err)
+			}
+		}
+
 		// Handle etag for dashboards: read it directly from TF state attributes.
 		// The "etag" field is a computed TF attribute not present in the bundle config,
 		// so it does not flow through PrepareState/ExtractReferences. Resources without

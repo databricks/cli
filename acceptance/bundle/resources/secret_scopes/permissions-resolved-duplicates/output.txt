@@ -1,0 +1,37 @@
+
+>>> [CLI] bundle deploy -qq
+
+=== Deploy duplicate ACLs
+
+>>> [CLI] bundle deploy -qq $(readplanarg .databricks/plan.json)
+
+>>> print_requests.py //secrets/acls/ --sort
+{
+  "method": "POST",
+  "path": "/api/2.0/secrets/acls/put",
+  "body": {
+    "permission": "MANAGE",
+    "principal": "[NEW_APP_SP_CLIENT_ID]",
+    "scope": "new-app"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/secrets/acls/put",
+  "body": {
+    "permission": "WRITE",
+    "principal": "[APP_SP_CLIENT_ID]",
+    "scope": "low-first"
+  }
+}
+
+=== Swap the reference and literal levels and redeploy
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged
+
+>>> [CLI] bundle deploy -qq
+
+>>> print_requests.py //secrets/acls/ --sort
+
+>>> [CLI] bundle destroy --auto-approve -qq

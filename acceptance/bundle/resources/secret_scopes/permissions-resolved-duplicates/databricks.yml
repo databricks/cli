@@ -1,0 +1,26 @@
+bundle:
+  name: secret-scope-resolved-duplicates
+
+resources:
+  #ADD_SCOPES#secret_scopes:
+  #ADD_SCOPES#  low_first:
+  #ADD_SCOPES#    name: low-first
+  #ADD_SCOPES#    permissions:
+  #ADD_SCOPES#      - service_principal_name: ${resources.apps.myapp.service_principal_client_id}
+  #ADD_SCOPES#        level: READ # REFERENCE_LEVEL
+  #ADD_SCOPES#      - user_name: APP_PRINCIPAL
+  #ADD_SCOPES#        level: WRITE # LITERAL_LEVEL
+  #ADD_SCOPES#  new_app:
+  #ADD_SCOPES#    name: new-app
+  #ADD_SCOPES#    permissions:
+  #ADD_SCOPES#      - service_principal_name: ${resources.apps.newapp.service_principal_client_id}
+  #ADD_SCOPES#        level: MANAGE
+  #ADD_SCOPES#      - user_name: ${resources.apps.newapp.service_principal_client_id}
+  #ADD_SCOPES#        level: READ
+  apps:
+    #ADD_SCOPES#newapp:
+    #ADD_SCOPES#  name: new-app
+    #ADD_SCOPES#  source_code_path: ./newapp
+    myapp:
+      name: existing-app
+      source_code_path: ./app

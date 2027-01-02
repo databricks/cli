@@ -499,7 +499,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 
 		// Process all references in the resource using Refs map
 		// Refs maps path inside resource to references e.g. "${resources.jobs.foo.id} ${resources.jobs.foo.name}"
-		if !b.resolveReferences(ctx, resourceKey, entry, errorPrefix, true) {
+		if !b.resolveReferences(ctx, resourceKey, entry, adapter, errorPrefix, true) {
 			return false
 		}
 
@@ -578,6 +578,14 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		if err != nil {
 			logdiag.LogError(ctx, fmt.Errorf("%s: compacting local state: %w", errorPrefix, err))
 			return false
+		}
+		// Normalize a separate value for comparison so unresolved reference indexes remain valid.
+		if len(sv.Refs) > 0 && adapter.HasNormalizeResolvedState() {
+			localState, err = adapter.NormalizeResolvedState(localState, entry.DependsOn)
+			if err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: normalizing state for comparison: %w", errorPrefix, err))
+				return false
+			}
 		}
 		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			return adapter.DoRead(ctx, dbentry.ID)
@@ -2216,7 +2224,7 @@ func lookupID(entry *deployplan.PlanEntry, stateDB *dstate.DeploymentState, targ
 }
 
 // resolveReferences processes all references in entry.NewState.Refs.
-func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey string, entry *deployplan.PlanEntry, errorPrefix string, isPreDeploy bool) bool {
+func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey string, entry *deployplan.PlanEntry, adapter *dresources.Adapter, errorPrefix string, isPreDeploy bool) bool {
 	sv, ok := b.StateCache.Load(resourceKey)
 	if !ok {
 		logdiag.LogError(ctx, fmt.Errorf("%s: internal error: no cache entry found for %q", errorPrefix, resourceKey))
@@ -2231,6 +2239,16 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	if err != nil {
 		logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 		return false
+	}
+
+	// Slice indexes in unresolved references must remain stable until all refs are resolved.
+	if len(sv.Refs) == 0 && adapter.HasNormalizeResolvedState() {
+		sv.Value, err = adapter.NormalizeResolvedState(sv.Value, entry.DependsOn)
+		if err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("%s: normalizing state: %w", errorPrefix, err))
+			return false
+		}
+		resolved = true
 	}
 
 	// Sync resolved values back to StructVarJSON for serialization. Only planning serializes: after
