@@ -137,7 +137,7 @@ func runInterruptedSuite(v Variant, change configChange) {
 	if v.Cloud() {
 		// v1's plan names every node, and is known before anything is deployed.
 		v1Plan := decodeInterruptedPlan(t, v.MustCLI("bundle", "plan", "-o", "json"))
-		if reason := cloudUnsweepable(v, v1Plan); reason != "" {
+		if reason := cloudUnsweepable(v1Plan); reason != "" {
 			t.Skipf("on cloud, a leftover couldn't be swept: %s", reason)
 		}
 		refSweep = newReferenceSweep(v, v1Plan)

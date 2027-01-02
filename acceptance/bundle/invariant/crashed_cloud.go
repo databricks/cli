@@ -24,7 +24,7 @@ func newCloudBackend(v Variant, second func(v Variant)) *cloudBackend {
 	t := v.T()
 	require.NotNil(t, v.RequestFaults(), "the crashed suites on cloud need a proxy")
 	plan := decodeInterruptedPlan(t, v.MustCLI("bundle", "plan", "-o", "json"))
-	if reason := cloudUnsweepable(v, plan); reason != "" {
+	if reason := cloudUnsweepable(plan); reason != "" {
 		t.Skipf("on cloud, a leftover couldn't be swept: %s", reason)
 	}
 	return &cloudBackend{second: second, plan: plan, sampled: cloudSampled(v), reference: newReferenceSweep(v, plan)}

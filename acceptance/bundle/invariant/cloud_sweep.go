@@ -73,6 +73,9 @@ type sweeper struct {
 	remove func(ctx context.Context, api SweepAPI, o SweptObject) error
 }
 
+// lists reports whether the sweeper can find the type's objects, with list or listSince.
+func (s sweeper) lists() bool { return s.list != nil || s.listSince != nil }
+
 // SweepOrder lists the types with a sweeper, children first: a job before the cluster policy it
 // uses, a volume before its schema, a schema before its catalog, the bundle's files last.
 var SweepOrder = []string{

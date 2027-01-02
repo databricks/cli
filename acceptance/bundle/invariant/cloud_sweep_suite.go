@@ -29,9 +29,9 @@ func cloudSampled(v Variant) bool {
 }
 
 // cloudUnsweepable returns why what the variant's plan creates can't all be swept on cloud, or "".
-func cloudUnsweepable(v Variant, plan interruptedPlan) string {
+func cloudUnsweepable(plan interruptedPlan) string {
 	for _, key := range slices.Sorted(maps.Keys(plan.Plan)) {
-		if t := resourceType(key); t != "" && cloudSweepers[sweeperType(t)].list == nil {
+		if t := resourceType(key); t != "" && !cloudSweepers[sweeperType(t)].lists() {
 			return key + ": " + CloudSkipped[t]
 		}
 	}
@@ -40,7 +40,7 @@ func cloudUnsweepable(v Variant, plan interruptedPlan) string {
 
 // CloudUnsweepable returns why what the variant's config creates can't all be swept on cloud, or "".
 func CloudUnsweepable(v Variant) string {
-	return cloudUnsweepable(v, decodeInterruptedPlan(v.T(), v.MustCLI("bundle", "plan", "-o", "json")))
+	return cloudUnsweepable(decodeInterruptedPlan(v.T(), v.MustCLI("bundle", "plan", "-o", "json")))
 }
 
 // ForgetDeploy makes the next deploy of the variant's bundle start from nothing, as one that lost

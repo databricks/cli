@@ -3,6 +3,7 @@ package invariant
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -33,6 +34,10 @@ func TestCloudSweepersCoverEveryResourceType(t *testing.T) {
 		assert.Contains(t, dresources.SupportedResources, typ)
 	}
 	assert.ElementsMatch(t, slices.Collect(maps.Keys(cloudSweepers)), SweepOrder)
+	for typ, s := range cloudSweepers {
+		assert.NotEqualf(t, (s.list == nil), (s.listSince == nil), "%s needs one of list and listSince", typ)
+		assert.NotNilf(t, s.remove, "%s has no remove", typ)
+	}
 	for typ, parent := range sweptWith {
 		assert.Contains(t, dresources.SupportedResources, typ)
 		assert.Contains(t, cloudSweepers, parent)
@@ -331,4 +336,49 @@ func TestListJobRunsListsSinceTheSweptBatchOrSubtestStarted(t *testing.T) {
 	from, err := strconv.ParseInt(api.queries[0].Get("start_time_from"), 10, 64)
 	require.NoError(t, err)
 	assert.WithinDuration(t, time.Now().Add(-jobRunsKeptFor), time.UnixMilli(from), time.Minute)
+}
+
+func TestCloudUnsweepable(t *testing.T) {
+	plan := func(keys ...string) interruptedPlan {
+		p := interruptedPlan{Plan: map[string]planEntry{}}
+		for _, k := range keys {
+			p.Plan[k] = planEntry{}
+		}
+		return p
+	}
+	// job_runs lists with listSince, not list.
+	assert.Empty(t, cloudUnsweepable(plan("resources.jobs.foo", "resources.job_runs.foo_run")))
+	assert.Empty(t, cloudUnsweepable(plan("resources.schemas.s", "resources.feature_specs.f")))
+	assert.Equal(t, "resources.genie_spaces.g: "+CloudSkipped["genie_spaces"], cloudUnsweepable(plan("resources.jobs.foo", "resources.genie_spaces.g")))
+}
+
+// activeRunAPI refuses to delete run 7 while it is active, until a cancel ends it.
+type activeRunAPI struct {
+	active bool
+	calls  []string
+}
+
+func (a *activeRunAPI) Do(_ context.Context, method, path string, _ url.Values, body, _ any) error {
+	a.calls = append(a.calls, method+" "+path)
+	if body.(map[string]any)["run_id"] != int64(7) {
+		return fmt.Errorf("unexpected body %v", body)
+	}
+	switch path {
+	case "/api/2.2/jobs/runs/cancel":
+		a.active = false
+		return nil
+	case "/api/2.2/jobs/runs/delete":
+		if a.active {
+			return errors.New("run 7 is still active")
+		}
+		return nil
+	}
+	return fmt.Errorf("unexpected %s %s", method, path)
+}
+
+func TestRemoveJobRunCancelsAnActiveRunBeforeItsDelete(t *testing.T) {
+	api := &activeRunAPI{active: true}
+	require.NoError(t, removeJobRun(t.Context(), api, SweptObject{ID: "7", Name: "test-job-inv1x"}))
+	assert.Equal(t, []string{"POST /api/2.2/jobs/runs/cancel", "POST /api/2.2/jobs/runs/delete"}, api.calls)
+	assert.False(t, api.active)
 }

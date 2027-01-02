@@ -13,6 +13,12 @@ func volumePathJobRefInit(v invariant.Variant) {
 	v.MustCLI("schemas", "create", "vol_inv_"+v.UniqueName(), "main", "-o", "json")
 }
 
+// The cleanup hook runs after the reference, after each subtest's sweep and at the end. Without a
+// batch sweep nothing else would notice a failed delete, so a schema a get still finds fails the test.
 func volumePathJobRefCleanup(v invariant.Variant) {
-	_, _, _ = v.RunCLI("schemas", "delete", "main.vol_inv_"+v.UniqueName(), "--force")
+	name := "main.vol_inv_" + v.UniqueName()
+	stdout, stderr, _ := v.RunCLI("schemas", "delete", name, "--force")
+	if _, _, err := v.RunCLI("schemas", "get", name); err == nil {
+		v.T().Errorf("schema %s is still there after its delete:\n%s%s", name, stdout, stderr)
+	}
 }
